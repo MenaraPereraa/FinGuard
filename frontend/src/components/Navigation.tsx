@@ -10,7 +10,6 @@ import {
   SlidersHorizontal,
   Users,
   ClipboardList,
-  Settings,
   ShieldCheck,
 } from 'lucide-react';
 
@@ -33,7 +32,7 @@ const navigation: NavItem[] = [
   { name: 'Audit log', href: '/admin/audit-log', icon: ClipboardList, roles: ['ADMIN'] },
 ];
 
-export default function Navigation({ role }: { role: Role }) {
+export default function Navigation({ role, isDarkMode }: { role: Role; isDarkMode: boolean }) {
   const pathname = usePathname();
   const visibleItems = navigation.filter((item) => item.roles.includes(role));
   const generalItems = visibleItems.filter((item) => !item.href.startsWith('/admin'));
@@ -45,14 +44,18 @@ export default function Navigation({ role }: { role: Role }) {
       <Link
         key={item.name}
         href={item.href}
-        className={`flex items-center gap-3 px-3 py-2 rounded-md text-[13.5px] font-medium transition-colors ${
+        className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[14px] font-medium transition-all ${
           isActive
-            ? 'bg-[#1A2338] text-[#E8ECF3]'
-            : 'text-[#8B96AC] hover:bg-[#131B2E] hover:text-[#E8ECF3]'
+            ? isDarkMode 
+              ? 'bg-blue-600/20 text-blue-400 shadow-sm' 
+              : 'bg-blue-50 text-blue-600 shadow-sm'
+            : isDarkMode 
+              ? 'text-gray-400 hover:bg-gray-800 hover:text-gray-200' 
+              : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
         }`}
       >
         <item.icon
-          className={`w-4.5 h-4.5 flex-shrink-0 ${isActive ? 'text-[#E3A008]' : 'text-[#8B96AC]'}`}
+          className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-blue-500' : 'text-gray-400'}`}
           strokeWidth={1.75}
         />
         {item.name}
@@ -61,39 +64,26 @@ export default function Navigation({ role }: { role: Role }) {
   };
 
   return (
-    <div className="flex h-full w-64 flex-col bg-[#0B1120] border-r border-[#1F2A44]">
-      <Link href="/dashboard" className="flex items-center gap-2.5 px-5 py-5">
-        <ShieldCheck className="w-5 h-5 text-[#E3A008]" strokeWidth={2.25} />
-        <span className="text-[15px] font-semibold tracking-tight text-[#E8ECF3]">FinGuard</span>
+    <div className={`flex h-full w-64 flex-col border-r transition-colors duration-300 ${isDarkMode ? 'bg-[#0f172a] border-gray-800 text-gray-200' : 'bg-white border-gray-200 text-gray-900'}`}>
+      {/* Logo Area */}
+      <Link href="/dashboard" className={`flex items-center gap-3 px-6 h-16 border-b ${isDarkMode ? 'border-gray-800' : 'border-gray-100'}`}>
+        <div className="bg-blue-600 p-2 rounded-xl text-white shadow-sm flex items-center justify-center">
+          <ShieldCheck className="w-5 h-5" strokeWidth={2.25} />
+        </div>
+        <span className={`text-[16px] font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Finance Tracker</span>
       </Link>
 
-      <nav className="flex-1 px-3 space-y-0.5">
+      {/* Navigation Links */}
+      <nav className="flex-1 px-3 py-4 space-y-1">
         {generalItems.map(renderItem)}
 
         {adminItems.length > 0 && (
           <>
-            <div className="mt-5 mb-1.5 px-3 text-[12px] text-[#5A6478]">Admin</div>
+            <div className="mt-6 mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">Admin Controls</div>
             {adminItems.map(renderItem)}
           </>
         )}
       </nav>
-
-      <div className="px-3 pb-4">
-        <Link
-          href="/settings"
-          className={`flex items-center gap-3 px-3 py-2 rounded-md text-[13.5px] font-medium transition-colors ${
-            pathname === '/settings'
-              ? 'bg-[#1A2338] text-[#E8ECF3]'
-              : 'text-[#8B96AC] hover:bg-[#131B2E] hover:text-[#E8ECF3]'
-          }`}
-        >
-          <Settings
-            className={`w-4.5 h-4.5 ${pathname === '/settings' ? 'text-[#E3A008]' : 'text-[#8B96AC]'}`}
-            strokeWidth={1.75}
-          />
-          Settings
-        </Link>
-      </div>
     </div>
   );
 }
