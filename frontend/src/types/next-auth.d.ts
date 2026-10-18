@@ -1,17 +1,23 @@
-import NextAuth, { DefaultSession } from "next-auth";
+import type { DefaultSession } from "next-auth";
+
+type Role = "ANALYST" | "ADMIN";
 
 declare module "next-auth" {
+  interface User {
+    id: string;
+    role: Role;
+  }
   interface Session {
     user: {
       id: string;
-      isDarkMode: boolean;
-      preferredCurrency: string;
+      role: Role;
     } & DefaultSession["user"];
   }
+}
 
-  interface User {
+declare module "next-auth/jwt" {
+  interface JWT {
     id: string;
-    isDarkMode: boolean;
-    preferredCurrency: string;
+    role: Role;
   }
 }

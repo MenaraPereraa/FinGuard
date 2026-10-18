@@ -1,32 +1,40 @@
 'use client';
 
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation"; 
+import { useSession, signOut } from "next-auth/react";
 import { 
-  ArrowRight,
-  Moon,
-  Sun,
-  User as UserIcon,
-  LogOut
+    ArrowRight,
+    Moon,
+    Sun,
+    User as UserIcon,
+    LogOut
 } from "lucide-react";
 import Navigation from "@/components/Navigation";
 
 export default function AnalystDashboardLayout() {
-    const router = useRouter(); // router hook eka initialize karaganna
-    const [isDarkMode, setIsDarkMode] = useState(true);
+    const router = useRouter();
+    const { data: session } = useSession();
+    
+    // Light theme default asnyasathi false thevlele ahe
+    const [isDarkMode, setIsDarkMode] = useState(false);
     const [profileOpen, setProfileOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
-    const [user] = useState({
-        firstName: "Hashan",
-        lastName: "Sandeep",
-        email: "hashan@example.com"
-    });
+    // Session madhun logged-in user che details ghene
+    const fullName = session?.user?.name || "John Doe";
+    const email = session?.user?.email || "john@gmail.com";
 
-    // First name saha Last name eke mul akuru dekath (Initials) ganeema
+    const nameParts = fullName.trim().split(" ");
+    const firstName = nameParts[0] || "User";
+    const lastName = nameParts.slice(1).join(" ") || "";
+
+    // First name ani Last name che initials tayar karne (eg: JD)
     const getInitials = (fname: string, lname: string) => {
-        return `${fname.charAt(0)}${lname.charAt(0)}`.toUpperCase();
+        const firstInitial = fname ? fname.charAt(0) : "";
+        const lastInitial = lname ? lname.charAt(0) : "";
+        return `${firstInitial}${lastInitial}`.toUpperCase() || "U";
     };
 
     useEffect(() => {
@@ -53,10 +61,7 @@ export default function AnalystDashboardLayout() {
     ]);
 
     const handleLogout = async () => {
-        await LogOut({  // <-- මෙන්න මේකයි වැරැද්ද. මෙතන LogOut කියන්නේ Lucide Icon එකක් මිසක් function එකක් නෙවෙයි!
-            redirect: true, 
-            callbackUrl: '/auth/signin' 
-        });
+        await signOut({ callbackUrl: '/auth/signin' });
     };
 
     return (
@@ -90,15 +95,15 @@ export default function AnalystDashboardLayout() {
                                 onClick={() => setProfileOpen(!profileOpen)}
                                 className="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center font-semibold text-xs shadow-inner hover:bg-blue-700 transition focus:outline-none"
                             >
-                                {getInitials(user.firstName, user.lastName)}
+                                {getInitials(firstName, lastName)}
                             </button>
 
                             {/* Dropdown Menu */}
                             {profileOpen && (
                                 <div className={`absolute right-0 mt-2 w-48 rounded-xl shadow-lg border py-1 z-50 ${isDarkMode ? 'bg-[#1e293b] border-gray-700 text-gray-200' : 'bg-white border-gray-100 text-gray-800'}`}>
                                     <div className="px-4 py-2 border-b border-gray-500/10">
-                                        <p className="text-xs font-semibold">{user.firstName} {user.lastName}</p>
-                                        <p className="text-[11px] text-gray-400 truncate">{user.email}</p>
+                                        <p className="text-xs font-semibold">{firstName} {lastName}</p>
+                                        <p className="text-[11px] text-gray-400 truncate">{email}</p>
                                     </div>
 
                                     <Link 

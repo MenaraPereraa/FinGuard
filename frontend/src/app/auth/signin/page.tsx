@@ -1,24 +1,25 @@
 "use client";
 
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { ShieldCheck, Eye, EyeOff } from 'lucide-react';
-import { getSession, signIn, useSession } from 'next-auth/react';
-import { showToast } from 'nextjs-toast-notify';
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ShieldCheck, Eye, EyeOff } from "lucide-react";
+import { getSession, signIn, useSession } from "next-auth/react";
+import { showToast } from "nextjs-toast-notify";
 
 export default function SignInPage() {
   const router = useRouter();
   const { status } = useSession();
   const [formData, setFormData] = useState({
-    email: '',
-    password: '',
+    email: "",
+    password: "",
     rememberMe: false,
   });
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
+  // Redirect authenticated users to the home page
   useEffect(() => {
     if (status === "authenticated") {
       router.push("/");
@@ -27,53 +28,82 @@ export default function SignInPage() {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [name]: type === 'checkbox' ? checked : value
+      [name]: type === "checkbox" ? checked : value,
     }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setError('');
+    setError("");
 
-    const res = await signIn("credentials", {
-      email: formData.email,
-      password: formData.password,
-      remember: formData.rememberMe,
-      redirect: false,
-    });
-
-    if (res?.error) {
-      setError(res.error);
-      setIsLoading(false);
-      showToast.error(res.error, {
-        duration: 3000,
-        progress: true,
-        position: "top-right",
-        transition: "bounceIn",
-        sound: true,
+    try {
+      const res = await signIn("credentials", {
+        email: formData.email,
+        password: formData.password,
+        remember: formData.rememberMe,
+        redirect: false,
       });
-    } else {
-      const session = await getSession();
-      if (session?.user) {
-        const customUser = session.user as any;
-        if (customUser.id) {
-          localStorage.setItem('userId', customUser.id);
-          localStorage.setItem('isDarkMode', String(customUser.isDarkMode));
-          localStorage.setItem('preferredCurrency', customUser.preferredCurrency ?? '');
+
+      console.log("SignIn Response:", res);
+
+      if (res?.error) {
+        // Human-readable error message mapping for NextAuth error codes
+        let friendlyErrorMessage = "Invalid email or password. Please try again.";
+
+        if (res.error !== "CredentialsSignin") {
+          friendlyErrorMessage = res.error;
         }
+
+        setError(friendlyErrorMessage);
+        showToast.error(friendlyErrorMessage, {
+          duration: 3000,
+          progress: true,
+          position: "top-right",
+          transition: "bounceIn",
+          sound: true,
+        });
+      } else {
+        const session = await getSession();
+        console.log("Session:", session);
+
+        if (session?.user) {
+          const customUser = session.user as any;
+          if (customUser.id) {
+            localStorage.setItem("userId", customUser.id);
+            localStorage.setItem("isDarkMode", String(customUser.isDarkMode ?? false));
+            localStorage.setItem(
+              "preferredCurrency",
+              customUser.preferredCurrency ?? "LKR"
+            );
+          }
+        }
+
+        showToast.success("Successfully signed in!", {
+          duration: 3000,
+          progress: true,
+          position: "top-right",
+          transition: "bounceIn",
+          sound: true,
+        });
+
+        router.push("/");
       }
-      showToast.success('Successfully signed in!', {
+    } catch (err: any) {
+      console.error("SignIn Error:", err);
+      const fallbackError = "An unexpected error occurred. Please try again.";
+      setError(fallbackError);
+      showToast.error(fallbackError, {
         duration: 3000,
         progress: true,
         position: "top-right",
         transition: "bounceIn",
         sound: true,
       });
+    } finally {
       setIsLoading(false);
-      router.push('/');
     }
   };
 
@@ -89,7 +119,7 @@ export default function SignInPage() {
           Sign in to FinGuard
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
-          Or{' '}
+          Or{" "}
           <Link
             href="/auth/signup"
             className="font-medium text-blue-600 hover:text-blue-500 transition-colors"
@@ -102,7 +132,10 @@ export default function SignInPage() {
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-[420px] px-4">
         <div className="bg-white py-8 px-6 shadow-xl shadow-gray-100 border border-gray-100 rounded-2xl sm:px-10">
           {error && (
-            <div className="mb-4 bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl text-sm" role="alert">
+            <div
+              className="mb-4 bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl text-sm"
+              role="alert"
+            >
               <span className="block sm:inline">{error}</span>
             </div>
           )}
@@ -120,7 +153,7 @@ export default function SignInPage() {
                 required
                 value={formData.email}
                 onChange={handleChange}
-                placeholder="admin@gmail.com"
+                placeholder="john@gmail.com"
                 className="w-full px-3.5 py-2.5 bg-gray-50/50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-blue-600 focus:bg-white focus:ring-2 focus:ring-blue-600/10 transition-all"
               />
             </div>
@@ -133,7 +166,7 @@ export default function SignInPage() {
                 <input
                   id="password"
                   name="password"
-                  type={showPassword ? 'text' : 'password'}
+                  type={showPassword ? "text" : "password"}
                   autoComplete="off"
                   required
                   value={formData.password}
@@ -146,7 +179,11 @@ export default function SignInPage() {
                   onClick={() => setShowPassword((v) => !v)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
                 </button>
               </div>
             </div>
@@ -161,7 +198,10 @@ export default function SignInPage() {
                   onChange={handleChange}
                   className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded cursor-pointer accent-blue-600"
                 />
-                <label htmlFor="remember-me" className="ml-2 block text-sm text-gray-600 cursor-pointer">
+                <label
+                  htmlFor="remember-me"
+                  className="ml-2 block text-sm text-gray-600 cursor-pointer"
+                >
                   Remember me
                 </label>
               </div>
@@ -182,7 +222,7 @@ export default function SignInPage() {
                 disabled={isLoading}
                 className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition-all"
               >
-                {isLoading ? 'Signing in...' : 'Sign in'}
+                {isLoading ? "Signing in..." : "Sign in"}
               </button>
             </div>
           </form>

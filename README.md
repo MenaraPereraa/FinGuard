@@ -1,213 +1,213 @@
 # FinGuard
 
-A full-stack personal finance management application built with Next.js and Go that helps you track your income, expenses, and financial goals. This project was created for learning modern full-stack development and demonstrates best practices in building scalable web applications.
+A personal finance management application built with **Next.js** (frontend) and **Go** (backend) that helps you track your income, expenses, transactions, and analytics. This project was created for learning full-stack development and is not intended for production use with real financial data.
 
-> **Note:** Account balances and transaction data are not encrypted as this is a learning project. While you can use this application with Neon DB for personal usage, please be aware of the security limitations. If you choose to use it with real financial information, do so at your own risk and consider implementing additional security measures.
+> **Note:** Account balances and transaction data are not encrypted as this is a learning project. While you can use this application locally or with a self-hosted PostgreSQL database for personal usage, please be aware of the security limitations. If you choose to use it with real financial information, do so at your own risk and consider implementing additional security measures.
 
 ## Features
 
-- **Dashboard**: Overview of income, expenses, savings with charts and recent transactions
-- **Transactions**: Manage and filter transactions by date, category, and type
-- **Categories**: Create and manage custom expense and income categories
-- **Reports & Analytics**: View financial reports with charts and download options
-- **Budget Planning**: Set monthly budgets per category and track spending
-- **Accounts**: Manage bank accounts, cash, and credit cards
-- **Profile & Settings**: Customize app settings and manage user information
-- **Authentication**: Sign up, sign in, and password reset functionality with NextAuth.js
+- **Dashboard**: Overview of financial data with recent transactions and summary cards
+- **Transactions**: Manage and view your financial transactions
+- **Analytics**: View financial analytics and reports
+- **Profile & Settings**: Manage user information, change currency and theme preferences
+- **Authentication**: Sign up, sign in, forgot password, and reset password functionality
+- **Dark Mode**: Fully supported with toggle functionality
+- **Admin Panel**: Administrative interface for app management
 
 ## Tech Stack
 
 ### Frontend
-- **Framework**: Next.js 16 (App Router)
-- **Language**: TypeScript, React
-- **Styling**: Tailwind CSS
-- **Charts**: react-chartjs-2 + chart.js
-- **Icons**: Heroicons
-- **Forms**: react-hook-form
-- **Authentication**: NextAuth.js
-- **State Management**: React Hooks, Context API
-- **Dark Mode**: Fully supported with toggle functionality
+- **Framework**: Next.js 16, React 19, TypeScript
+- **Styling**: Tailwind CSS v4
+- **Icons**: Heroicons, Lucide React, React Icons
+- **Authentication**: NextAuth.js v4
+- **Notifications**: nextjs-toast-notify
+- **Loading States**: react-loading-skeleton
 
 ### Backend
-- **Language**: Go (v1.20+)
-- **Framework**: net/http (Standard Library)
-- **Database**: PostgreSQL (via Neon DB)
-- **Email Service**: RESEND (for password reset)
-- **Configuration**: Go-Dotenv
+- **Language**: Go
+- **Database Driver**: pgx v5 (PostgreSQL)
+- **Environment Config**: godotenv
+- **Password Hashing**: golang.org/x/crypto
 
-### Database
-- **Primary**: PostgreSQL (via Neon DB)
-- **ORM**: Custom Go handlers with SQL queries
+### Infrastructure
+- **Database**: PostgreSQL 17 (via Docker)
+- **Containerization**: Docker & Docker Compose
 
 ## Getting Started
 
 ### Prerequisites
 
 - Node.js (v18+)
-- Go (v1.20+)
-- PostgreSQL database (Neon DB recommended)
-- RESEND account for email functionality
 - npm or yarn
+- Go (v1.21+)
+- Docker & Docker Compose (for PostgreSQL)
 
 ### Installation
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/MenaraPereraa/FinGuard.git
-   cd FinGuard
+   git clone https://github.com/your-username/finguard.git
+   cd finguard
    ```
 
-2. Install frontend dependencies:
+2. Start the PostgreSQL database with Docker:
+   ```bash
+   docker-compose up -d
+   ```
+
+### Backend Setup
+
+1. Navigate to the backend directory:
+   ```bash
+   cd backend
+   ```
+
+2. Create a `.env` file in the `backend/` directory:
+   ```
+   DB_URL=postgres://postgres:your_password@localhost:5432/finguard
+   NEXTAUTH_SECRET=your_nextauth_secret
+   NEXTAUTH_URL=http://localhost:3000
+   ```
+
+3. Install Go dependencies:
+   ```bash
+   go mod tidy
+   ```
+
+4. Run the backend server:
+   ```bash
+   go run cmd/main.go
+   ```
+
+### Frontend Setup
+
+1. Navigate to the frontend directory:
    ```bash
    cd frontend
+   ```
+
+2. Install dependencies:
+   ```bash
    npm install
    # or
    yarn
    ```
 
-3. Set up the backend:
+3. Create a `.env.local` file in the `frontend/` directory:
+   ```
+   NEXTAUTH_SECRET=your_nextauth_secret
+   NEXTAUTH_URL=http://localhost:3000
+   ```
+
+4. Run the development server:
    ```bash
-   cd ../backend
-   go mod download
+   npm run dev
+   # or
+   yarn dev
    ```
 
-4. Configure environment variables:
-   
-   Create a `.env.local` file in the `frontend` directory:
-   ```env
-   NEXT_PUBLIC_API_BASE_URL="http://localhost:8080"
-   NEXTAUTH_URL="http://localhost:3000"
-   NEXTAUTH_SECRET="your_nextauth_secret"
-   RESEND_API_KEY="your_resend_api_key"
-   ```
+5. Open [http://localhost:3000](http://localhost:3000) in your browser to see the application.
 
-   Create a `.env` file in the `backend` directory:
-   ```env
-   DATABASE_URL="your_neon_db_connection_string"
-   PORT="8080"
-   NEXTAUTH_SECRET="your_nextauth_secret"
-   RESEND_API_KEY="your_resend_api_key"
-   ```
+### Setting up PostgreSQL with Docker
 
-### Running the Application
+The project includes a `docker-compose.yml` for easy local database setup:
 
-#### Backend (Go Server)
-```bash
-cd backend
-go run cmd/server/main.go
+```yaml
+services:
+  postgres:
+    image: postgres:17
+    container_name: finguard_postgres
+    ports:
+      - "5432:5432"
 ```
-The backend will be available at `http://localhost:8080`
 
-#### Frontend (Next.js Development Server)
+Run the following to start/stop:
 ```bash
-cd frontend
-npm run dev
-# or
-yarn dev
+# Start
+docker-compose up -d
+
+# Stop
+docker-compose down
 ```
-Open [http://localhost:3000](http://localhost:3000) in your browser to see the application.
-
-### Setting up Neon DB
-
-1. Create an account at [Neon](https://neon.tech/)
-2. Create a new project
-3. Create a new database
-4. Get your connection string from the dashboard
-5. Replace the `DATABASE_URL` in your backend `.env` file with your Neon DB connection string
-
-### Setting up RESEND for Email Functionality
-
-1. Create an account at [RESEND](https://resend.com/)
-2. Create an API key
-3. Add the API key to both `.env` files as `RESEND_API_KEY`
 
 ## Project Structure
 
 ```
-FinGuard/
-├── backend/
+finguard/
+├── backend/                    # Go backend API
 │   ├── cmd/
-│   │   └── server/
-│   │       └── main.go              # Go Server Entry Point
+│   │   └── main.go             # Application entry point
 │   ├── internal/
-│   │   ├── handlers/                # HTTP Request Handlers
-│   │   ├── models/                  # Data Models
-│   │   ├── middleware/              # Authentication & Middleware
-│   │   └── services/                # Business Logic
-│   ├── pkg/
-│   │   └── database/                # Database Connection & Utilities
-│   └── go.mod
-├── frontend/
+│   │   ├── database/           # DB connection and migrations
+│   │   ├── handlers/           # HTTP request handlers
+│   │   │   ├── auth.go         # Authentication handlers
+│   │   │   └── profile.go      # Profile handlers
+│   │   └── models/             # Data models
+│   │       └── models.go
+│   ├── go.mod
+│   ├── go.sum
+│   └── .env                    # Backend environment variables
+│
+├── frontend/                   # Next.js frontend
 │   ├── src/
-│   │   ├── app/                     # Next.js App Router
-│   │   │   ├── (auth)/              # Authenticated Routes
-│   │   │   │   ├── accounts/        # Accounts Pages
-│   │   │   │   ├── budget/          # Budget Planning Pages
-│   │   │   │   ├── categories/      # Categories Pages
-│   │   │   │   ├── reports/         # Reports & Analytics Pages
-│   │   │   │   ├── transactions/    # Transactions Pages
-│   │   │   │   ├── profile/         # User Profile & Settings
-│   │   │   │   └── dashboard/       # Main Dashboard
-│   │   │   ├── auth/                # Authentication Pages (Login, Register)
-│   │   │   ├── layout.tsx           # Root Layout
-│   │   │   └── page.tsx             # Home/Landing Page
-│   │   ├── components/              # Reusable UI Components
-│   │   ├── lib/                     # Utility Functions & Helpers
-│   │   ├── hooks/                   # Custom React Hooks
-│   │   └── types/                   # TypeScript Interfaces
-│   ├── public/                      # Static Assets
+│   │   ├── app/                # Next.js App Router
+│   │   │   ├── (dashboard)/    # Dashboard layout group
+│   │   │   │   ├── dashboard/  # Dashboard page
+│   │   │   │   ├── transactions/ # Transactions page
+│   │   │   │   ├── analytics/  # Analytics page
+│   │   │   │   └── profile/    # User profile & settings
+│   │   │   ├── admin/          # Admin panel pages
+│   │   │   ├── api/            # Next.js API routes
+│   │   │   │   └── auth/       # NextAuth.js endpoints
+│   │   │   ├── auth/           # Authentication pages
+│   │   │   │   ├── signin/
+│   │   │   │   ├── signup/
+│   │   │   │   ├── forgot-password/
+│   │   │   │   └── reset-password/
+│   │   │   ├── layout.tsx      # Root layout
+│   │   │   ├── page.tsx        # Home/redirect page
+│   │   │   └── providers.tsx   # Context providers
+│   │   ├── components/         # Reusable UI components
+│   │   │   ├── Button.tsx
+│   │   │   ├── Card.tsx
+│   │   │   ├── Input.tsx
+│   │   │   └── Navigation.tsx
+│   │   ├── hooks/              # Custom React hooks
+│   │   ├── lib/                # Utility libraries
+│   │   └── types/              # TypeScript interfaces and types
+│   ├── public/                 # Static assets
 │   ├── package.json
-│   └── next.config.ts
-├── docker-compose.yml               # Docker Compose Configuration
-└── LICENSE
+│   ├── tsconfig.json
+│   └── .env.local              # Frontend environment variables
+│
+└── docker-compose.yml          # PostgreSQL Docker setup
 ```
-
-## Database Schema
-
-The application uses PostgreSQL with the following tables:
-
-- **Users**: Stores user information and credentials
-- **Accounts**: Tracks bank accounts, cash, and credit cards
-- **Transactions**: Logs income and expense transactions
-- **Categories**: Manages expense and income categories
-- **Budgets**: Tracks monthly spending limits per category
-- **Password Reset Tokens**: Handles password recovery tokens
 
 ## Customization
 
-- **Theme**: You can customize the primary colors in the Tailwind configuration (`frontend/tailwind.config.ts`)
+- **Theme**: Toggle between light and dark mode from the profile settings
 - **Currency**: Currency preferences can be changed in the user profile settings
-- **Logo & Branding**: Update branding assets in the `frontend/public` directory
 
 ## Deployment
 
-### Deploying to Vercel (Frontend)
+### Frontend — Vercel
 
 1. Push your code to a Git repository
-2. Import the project in Vercel
-3. Set up environment variables in the Vercel dashboard
-4. Deploy
+2. Import the project in [Vercel](https://vercel.com/)
+3. Set the root directory to `frontend`
+4. Add the required environment variables
+5. Deploy
 
-### Deploying Backend with Docker
+### Backend — Any Go-compatible host
 
-1. Build the Docker image:
-   ```bash
-   docker build -f backend/Dockerfile -t finguard-backend .
-   ```
-
-2. Run the container:
-   ```bash
-   docker run -p 8080:8080 --env-file backend/.env finguard-backend
-   ```
-
-### Using Docker Compose
-
+Build the binary and deploy to your preferred platform (Render, Railway, Fly.io, etc.):
 ```bash
-docker-compose up -d
+cd backend
+go build -o finguard ./cmd/main.go
+./finguard
 ```
-
-This will start both the frontend and backend services.
 
 ## License
 
-[MIT License](LICENSE) - See the LICENSE file for details.
+[Custom License](LICENSE) - Personal use only. Commercial use and distribution are not permitted.

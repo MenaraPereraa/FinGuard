@@ -23,7 +23,6 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
-// HandleSignup handles user registration
 func HandleSignup(w http.ResponseWriter, r *http.Request) {
 	var req signupRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -54,7 +53,6 @@ func HandleSignup(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(user)
 }
 
-// HandleLogin handles user authentication
 func HandleLogin(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
