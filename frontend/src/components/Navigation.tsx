@@ -8,8 +8,6 @@ import {
   AlertTriangle,
   BarChart3,
   SlidersHorizontal,
-  Users,
-  ClipboardList,
   ShieldCheck,
 } from 'lucide-react';
 
@@ -27,9 +25,7 @@ const navigation: NavItem[] = [
   { name: 'Transactions', href: '/transactions', icon: Receipt, roles: ['ANALYST', 'ADMIN'] },
   { name: 'Alerts', href: '/alerts', icon: AlertTriangle, roles: ['ANALYST', 'ADMIN'] },
   { name: 'Analytics', href: '/analytics', icon: BarChart3, roles: ['ANALYST', 'ADMIN'] },
-  { name: 'Rules & thresholds', href: '/admin/rules', icon: SlidersHorizontal, roles: ['ADMIN'] },
-  { name: 'User management', href: '/admin/users', icon: Users, roles: ['ADMIN'] },
-  { name: 'Audit log', href: '/admin/audit-log', icon: ClipboardList, roles: ['ADMIN'] },
+  { name: 'Admin Panel', href: '/admin', icon: SlidersHorizontal, roles: ['ADMIN'] },
 ];
 
 export default function Navigation({ role, isDarkMode }: { role: Role; isDarkMode: boolean }) {
@@ -70,7 +66,7 @@ export default function Navigation({ role, isDarkMode }: { role: Role; isDarkMod
         <div className="bg-blue-600 p-2 rounded-xl text-white shadow-sm flex items-center justify-center">
           <ShieldCheck className="w-5 h-5" strokeWidth={2.25} />
         </div>
-        <span className={`text-[16px] font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Finance Tracker</span>
+        <span className={`text-[16px] font-bold tracking-tight ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>FinGuard</span>
       </Link>
 
       {/* Navigation Links */}

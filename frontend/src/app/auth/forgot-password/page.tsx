@@ -29,7 +29,7 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    fetch('/api/auth/forgot-password', {
+    fetch('http://localhost:8080/api/forgot-password', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

@@ -28,7 +28,7 @@ func enableCORS(next http.Handler) http.Handler {
 }
 
 func main() {
-	// Load environment 
+	// Load environment
 	if err := godotenv.Load(); err != nil {
 		log.Println("No .env file found, using system env variables")
 	}
@@ -45,12 +45,42 @@ func main() {
 		log.Fatalf("Database connection failed: %v", err)
 	}
 
+	// Run DB migrations and seed data
+	if err := database.RunMigrations(ctx); err != nil {
+		log.Fatalf("Database migration failed: %v", err)
+	}
+
 	// Setup API routes
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/signup", handlers.HandleSignup)
 	mux.HandleFunc("POST /api/login", handlers.HandleLogin)
+	mux.HandleFunc("POST /api/forgot-password", handlers.HandleForgotPassword)
+	mux.HandleFunc("POST /api/reset-password", handlers.HandleResetPassword)
 	mux.HandleFunc("GET /api/profile", handlers.HandleGetProfile)
 	mux.HandleFunc("PUT /api/profile/edit", handlers.HandleEditProfile)
+
+	// Transaction, alert, and analytics routes
+	mux.HandleFunc("GET /api/transactions", handlers.HandleListTransactions)
+	mux.HandleFunc("POST /api/transactions", handlers.HandleCreateTransaction)
+	mux.HandleFunc("GET /api/transactions/{id}", handlers.HandleGetTransaction)
+	mux.HandleFunc("PUT /api/transactions/{id}/review", handlers.HandleReviewTransaction)
+	mux.HandleFunc("GET /api/alerts", handlers.HandleListAlerts)
+	mux.HandleFunc("GET /api/analytics", handlers.HandleAnalytics)
+
+	// Administrator APIs
+	mux.HandleFunc("GET /api/admin/users", handlers.HandleListAdminUsers)
+	mux.HandleFunc("POST /api/admin/users", handlers.HandleCreateAdminUser)
+	mux.HandleFunc("PUT /api/admin/users/{id}", handlers.HandleUpdateAdminUser)
+	mux.HandleFunc("DELETE /api/admin/users/{id}", handlers.HandleDeleteAdminUser)
+	mux.HandleFunc("GET /api/admin/rules", handlers.HandleListRiskRules)
+	mux.HandleFunc("POST /api/admin/rules", handlers.HandleCreateRiskRule)
+	mux.HandleFunc("PUT /api/admin/rules/{id}", handlers.HandleUpdateRiskRule)
+	mux.HandleFunc("DELETE /api/admin/rules/{id}", handlers.HandleDeleteRiskRule)
+	mux.HandleFunc("GET /api/admin/risk-rules", handlers.HandleListRiskRules)
+	mux.HandleFunc("POST /api/admin/risk-rules", handlers.HandleCreateRiskRule)
+	mux.HandleFunc("PUT /api/admin/risk-rules/{id}", handlers.HandleUpdateRiskRule)
+	mux.HandleFunc("DELETE /api/admin/risk-rules/{id}", handlers.HandleDeleteRiskRule)
+	mux.HandleFunc("GET /api/admin/audit-log", handlers.HandleListAuditLog)
 
 	// Wrap router with CORS middleware
 	handlerWithCORS := enableCORS(mux)
