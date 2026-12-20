@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { 
     ArrowRight,
@@ -11,6 +12,8 @@ import {
     LogOut
 } from "lucide-react";
 import Navigation from "@/components/Navigation";
+import { useTheme } from "@/context/ThemeContext";
+import { getInitials } from "@/lib/user";
 import {
     BarChart, Bar, CartesianGrid, Cell, Legend, Pie, PieChart,
     ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -27,6 +30,10 @@ interface Transaction {
     status: "APPROVED" | "FLAGGED" | "BLOCKED";
 }
 
+interface TransactionListResponse {
+    items: Transaction[];
+}
+
 interface AnalyticsData {
     kpi: {
         total_transactions: number;
@@ -40,10 +47,11 @@ interface AnalyticsData {
 }
 
 export default function AnalystDashboardLayout() {
-    const { data: session } = useSession();
+    const router = useRouter();
+    const { data: session, status } = useSession();
     
     // Light theme default asnyasathi false thevlele ahe
-    const [isDarkMode, setIsDarkMode] = useState(false);
+    const { isDarkMode, setIsDarkMode } = useTheme();
     const [profileOpen, setProfileOpen] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -55,12 +63,7 @@ export default function AnalystDashboardLayout() {
     const firstName = nameParts[0] || "User";
     const lastName = nameParts.slice(1).join(" ") || "";
 
-    // First name ani Last name che initials tayar karne (eg: JD)
-    const getInitials = (fname: string, lname: string) => {
-        const firstInitial = fname ? fname.charAt(0) : "";
-        const lastInitial = lname ? lname.charAt(0) : "";
-        return `${firstInitial}${lastInitial}`.toUpperCase() || "U";
-    };
+    const initials = getInitials(session?.user?.first_name, session?.user?.last_name, session?.user?.name, session?.user?.email);
 
     useEffect(() => {
         function handleClickOutside(event: MouseEvent) {
@@ -76,6 +79,7 @@ export default function AnalystDashboardLayout() {
     const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
     const [dashboardLoading, setDashboardLoading] = useState(true);
     const [dashboardError, setDashboardError] = useState(false);
+    const [liveStream, setLiveStream] = useState(false);
 
     const loadDashboardData = useCallback(async () => {
         setDashboardLoading(true);
@@ -89,10 +93,10 @@ export default function AnalystDashboardLayout() {
                 throw new Error("Unable to load dashboard data.");
             }
             const [transactionData, analyticsData] = await Promise.all([
-                transactionsResponse.json() as Promise<Transaction[]>,
+                transactionsResponse.json() as Promise<TransactionListResponse>,
                 analyticsResponse.json() as Promise<AnalyticsData>,
             ]);
-            setTransactions(Array.isArray(transactionData) ? transactionData : []);
+            setTransactions(Array.isArray(transactionData.items) ? transactionData.items : []);
             setAnalytics(analyticsData);
         } catch (error) {
             console.error("dashboard data load failed:", error);
@@ -105,10 +109,44 @@ export default function AnalystDashboardLayout() {
     }, []);
 
     useEffect(() => {
+        if (status === "loading") return;
+        if (status === "unauthenticated") {
+            router.replace("/auth/signin");
+            return;
+        }
+        if (session?.user?.role === "ADMIN") {
+            router.replace("/admin");
+            return;
+        }
         if (!session?.user) return;
         const timer = window.setTimeout(() => { void loadDashboardData(); }, 0);
         return () => window.clearTimeout(timer);
-    }, [loadDashboardData, session?.user]);
+    }, [loadDashboardData, router, session?.user, session?.user?.role, status]);
+
+    useEffect(() => {
+        if (!liveStream || status !== "authenticated" || session?.user?.role === "ADMIN") return;
+        const merchants = ["GreenMart", "TechHub", "Metro Travel", "Daily Groceries", "Cloud Services"];
+        const categories = ["Groceries", "Electronics", "Travel", "Other", "Crypto"];
+        const locations = ["Colombo, LK", "Kandy, LK", "London, UK", "New York, US"];
+        const timer = window.setInterval(() => {
+            const randomCard = String(Math.floor(1000 + Math.random() * 9000));
+            const payload = {
+                merchant: merchants[Math.floor(Math.random() * merchants.length)],
+                category: categories[Math.floor(Math.random() * categories.length)],
+                amount: Number((25 + Math.random() * 180000).toFixed(2)),
+                currency: "LKR",
+                location: locations[Math.floor(Math.random() * locations.length)],
+                card_last4: randomCard,
+                ip_address: `203.0.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}`,
+            };
+            void fetch("/api/transactions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+                .then(response => { if (response.ok) void loadDashboardData(); });
+        }, 5000);
+        return () => window.clearInterval(timer);
+    }, [liveStream, loadDashboardData, session?.user?.role, status]);
+
+    if (status === "loading" || status === "unauthenticated") return null;
+    if (session?.user?.role === "ADMIN") return null;
 
     const trend = (analytics?.trend ?? []).map(item => ({
         ...item,
@@ -133,9 +171,18 @@ export default function AnalystDashboardLayout() {
                 
                 {/* Top Header */}
                 <header className={`h-16 border-b flex items-center justify-between px-8 z-20 transition-colors duration-300 ${isDarkMode ? 'bg-[#0f172a] border-gray-800 text-white' : 'bg-white border-gray-200 text-gray-700'}`}>
-                    <h1 className="text-sm font-semibold">Dashboard</h1>
+                    <h1 className="text-base font-semibold">Dashboard</h1>
                     
                     <div className="flex items-center gap-4">
+                        <button
+                            type="button"
+                            onClick={() => setLiveStream(value => !value)}
+                            aria-pressed={liveStream}
+                            className={`flex items-center gap-2 rounded-full border px-3 py-2.5 text-sm font-semibold transition ${liveStream ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-500" : isDarkMode ? "border-gray-700 text-gray-400" : "border-gray-200 text-gray-500"}`}
+                        >
+                            <span className={`h-2 w-2 rounded-full ${liveStream ? "animate-pulse bg-emerald-500" : "bg-gray-400"}`} />
+                            Live Stream: {liveStream ? "ON" : "OFF"}
+                        </button>
                         {/* Theme Toggle Button */}
                         <button 
                             onClick={() => setIsDarkMode(!isDarkMode)}
@@ -149,23 +196,23 @@ export default function AnalystDashboardLayout() {
                         <div className="relative" ref={dropdownRef}>
                             <button 
                                 onClick={() => setProfileOpen(!profileOpen)}
-                                className="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center font-semibold text-xs shadow-inner hover:bg-blue-700 transition focus:outline-none"
+                                className="w-9 h-9 rounded-full bg-blue-600 text-white text-sm font-bold tracking-wider flex items-center justify-center shadow-inner hover:bg-blue-700 transition focus:outline-none"
                             >
-                                {getInitials(firstName, lastName)}
+                                {initials}
                             </button>
 
                             {/* Dropdown Menu */}
                             {profileOpen && (
                                 <div className={`absolute right-0 mt-2 w-48 rounded-xl shadow-lg border py-1 z-50 ${isDarkMode ? 'bg-[#1e293b] border-gray-700 text-gray-200' : 'bg-white border-gray-100 text-gray-800'}`}>
-                                    <div className="px-4 py-2 border-b border-gray-500/10">
-                                        <p className="text-xs font-semibold">{firstName} {lastName}</p>
+                                    <div className="px-4 py-2.5border-b border-gray-500/10">
+                                        <p className="text-base font-semibold">{firstName} {lastName}</p>
                                         <p className="text-[11px] text-gray-400 truncate">{email}</p>
                                     </div>
 
                                     <Link 
                                         href="/profile"
                                         onClick={() => setProfileOpen(false)}
-                                        className={`flex items-center gap-2.5 px-4 py-2 text-sm transition-colors ${isDarkMode ? 'hover:bg-gray-800 text-gray-300' : 'hover:bg-gray-50 text-gray-700'}`}
+                                        className={`flex items-center gap-2.5 px-4 py-2.5text-sm transition-colors ${isDarkMode ? 'hover:bg-gray-800 text-gray-300' : 'hover:bg-gray-50 text-gray-700'}`}
                                     >
                                         <UserIcon className="w-4 h-4 text-blue-500" />
                                         Profile
@@ -173,7 +220,7 @@ export default function AnalystDashboardLayout() {
 
                                     <button 
                                         onClick={handleLogout}
-                                        className={`w-full flex items-center gap-2.5 px-4 py-2 text-sm text-red-500 transition-colors ${isDarkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-50'}`}
+                                        className={`w-full flex items-center gap-2.5 px-4 py-2.5text-sm text-red-500 transition-colors ${isDarkMode ? 'hover:bg-gray-800' : 'hover:bg-gray-50'}`}
                                     >
                                         <LogOut className="w-4 h-4 text-red-500" />
                                         Logout
@@ -189,7 +236,7 @@ export default function AnalystDashboardLayout() {
                     
                     <div className="flex justify-between items-center">
                         <h2 className={`text-xl font-bold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Dashboard</h2>
-                        <div className={`border px-4 py-2 rounded-xl text-xs font-medium shadow-sm flex items-center gap-2 cursor-pointer transition-colors ${isDarkMode ? 'bg-[#1e293b] border-gray-700 text-gray-300' : 'bg-white border-gray-200 text-gray-600'}`}>
+                        <div className={`border px-4 py-2.5rounded-xl text-sm font-medium shadow-sm flex items-center gap-2 cursor-pointer transition-colors ${isDarkMode ? 'bg-[#1e293b] border-gray-700 text-gray-300' : 'bg-white border-gray-200 text-gray-600'}`}>
                             <span>Last 30 Days</span>
                             <span>▼</span>
                         </div>
@@ -197,20 +244,26 @@ export default function AnalystDashboardLayout() {
 
                     {/* KPI Cards Row */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                        <div className="bg-gradient-to-r from-violet-600 to-indigo-600 text-white p-6 rounded-2xl shadow-sm">
-                            <p className="text-sm font-medium text-violet-100">Transactions (30 days)</p>
+                        <Link href="/transactions?status=ALL&range=30d" aria-label="View all transactions from the last 30 days" className="rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+                          <div className="h-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white p-6 rounded-2xl shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                            <p className="text-base font-medium text-violet-100">Transactions (30 days)</p>
                             <p className="text-2xl font-bold mt-1">{analytics?.kpi.total_transactions.toLocaleString() ?? "—"}</p>
-                        </div>
+                          </div>
+                        </Link>
 
-                        <div className="bg-gradient-to-r from-emerald-500 to-teal-600 text-white p-6 rounded-2xl shadow-sm">
-                            <p className="text-sm font-medium text-emerald-100">Approved</p>
+                        <Link href="/transactions?status=APPROVED&range=30d" aria-label="View approved transactions from the last 30 days" className="rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+                          <div className="h-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white p-6 rounded-2xl shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                            <p className="text-base font-medium text-emerald-100">Approved</p>
                             <p className="text-2xl font-bold mt-1">{analytics?.kpi.approved_count.toLocaleString() ?? "—"}</p>
-                        </div>
+                          </div>
+                        </Link>
 
-                        <div className="bg-gradient-to-r from-amber-500 to-orange-600 text-white p-6 rounded-2xl shadow-sm">
-                            <p className="text-sm font-medium text-amber-100">Flagged + Blocked</p>
+                        <Link href="/alerts" aria-label="View flagged and blocked transaction alerts" className="rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+                          <div className="h-full bg-gradient-to-r from-amber-500 to-orange-600 text-white p-6 rounded-2xl shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                            <p className="text-base font-medium text-amber-100">Flagged + Blocked</p>
                             <p className="text-2xl font-bold mt-1">{analytics ? (analytics.kpi.flagged_count + analytics.kpi.blocked_count).toLocaleString() : "—"}</p>
-                        </div>
+                          </div>
+                        </Link>
                     </div>
 
                     {/* Charts Section */}
@@ -253,14 +306,14 @@ export default function AnalystDashboardLayout() {
                                 View all <ArrowRight className="w-4 h-4" />
                             </Link>
                         </div>
-                        <table className="min-w-full divide-y divide-gray-100">
+                        <table className="min-w-full divide-y divide-gray-100" text-sm>
                             <thead className={`text-xs uppercase font-semibold ${isDarkMode ? 'bg-[#0f172a] text-gray-400 divide-gray-800' : 'bg-gray-50 text-gray-400 divide-gray-100'}`}>
                                 <tr>
-                                    <th className="px-6 py-3 text-left">Date</th>
-                                    <th className="px-6 py-3 text-left">Category</th>
-                                    <th className="px-6 py-3 text-left">Description</th>
-                                    <th className="px-6 py-3 text-left">Amount</th>
-                                    <th className="px-6 py-3 text-left">Status</th>
+                                    <th className="px-6 py-4 text-left" text-xs>Date</th>
+                                    <th className="px-6 py-4 text-left" text-xs>Category</th>
+                                    <th className="px-6 py-4 text-left" text-xs>Description</th>
+                                    <th className="px-6 py-4 text-left" text-xs>Amount</th>
+                                    <th className="px-6 py-4 text-left" text-xs>Status</th>
                                 </tr>
                             </thead>
                             <tbody className={`divide-y text-sm ${isDarkMode ? 'divide-gray-800 text-gray-300' : 'divide-gray-100 text-gray-600'}`}>
@@ -277,7 +330,7 @@ export default function AnalystDashboardLayout() {
                                         <td className="px-6 py-4">{tx.merchant}</td>
                                         <td className={`px-6 py-4 font-semibold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>{tx.currency} {tx.amount.toLocaleString()}</td>
                                         <td className="px-6 py-4">
-                                            <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                                            <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
                                                 tx.status === 'BLOCKED' ? 'bg-red-100 text-red-700' :
                                                 tx.status === 'FLAGGED' ? 'bg-amber-100 text-amber-700' :
                                                 'bg-emerald-100 text-emerald-700'

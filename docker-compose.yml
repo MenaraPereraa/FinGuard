@@ -4,7 +4,7 @@ services:
     container_name: finguard_postgres
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: Mena2005
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}
       POSTGRES_DB: finguard
     ports:
       - "5432:5432"

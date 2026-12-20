@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/smtp"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -65,34 +67,90 @@ func scanTransaction(row pgx.Row) (transaction, error) {
 }
 
 func HandleListTransactions(w http.ResponseWriter, r *http.Request) {
-	args := make([]any, 0, 3)
+	baseArgs := make([]any, 0, 2)
+	baseConditions := make([]string, 0, 2)
 	conditions := make([]string, 0, 3)
-	status := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("status")))
-	if status != "" && status != "ALL" {
-		if status != "APPROVED" && status != "FLAGGED" && status != "BLOCKED" {
-			http.Error(w, "invalid status", http.StatusBadRequest)
-			return
-		}
-		args = append(args, status)
-		conditions = append(conditions, fmt.Sprintf("status = $%d", len(args)))
+	statuses, valid := parseTransactionStatuses(r.URL.Query().Get("status"))
+	if !valid {
+		http.Error(w, "invalid status", http.StatusBadRequest)
+		return
 	}
 
 	if days := rangeDays(r.URL.Query().Get("range"), 90); days > 0 {
-		args = append(args, days)
-		conditions = append(conditions, fmt.Sprintf("created_at >= NOW() - ($%d * INTERVAL '1 day')", len(args)))
+		baseArgs = append(baseArgs, days)
+		baseConditions = append(baseConditions, fmt.Sprintf("created_at >= NOW() - ($%d * INTERVAL '1 day')", len(baseArgs)))
 	}
 
 	if search := strings.TrimSpace(r.URL.Query().Get("search")); search != "" {
-		args = append(args, "%"+search+"%")
-		p := fmt.Sprintf("$%d", len(args))
-		conditions = append(conditions, "(reference ILIKE "+p+" OR merchant ILIKE "+p+" OR category ILIKE "+p+")")
+		baseArgs = append(baseArgs, "%"+search+"%")
+		p := fmt.Sprintf("$%d", len(baseArgs))
+		baseConditions = append(baseConditions, "(reference ILIKE "+p+" OR merchant ILIKE "+p+" OR category ILIKE "+p+")")
+	}
+
+	args := append([]any(nil), baseArgs...)
+	conditions = append(conditions, baseConditions...)
+	if len(statuses) > 0 {
+		args = append(args, statuses)
+		conditions = append(conditions, fmt.Sprintf("status = ANY($%d::text[])", len(args)))
+	}
+	limit, valid := parseTransactionLimit(r.URL.Query().Get("limit"))
+	if !valid {
+		http.Error(w, "invalid limit", http.StatusBadRequest)
+		return
+	}
+	offset, valid := parseTransactionOffset(r.URL.Query().Get("offset"))
+	if !valid {
+		http.Error(w, "invalid offset", http.StatusBadRequest)
+		return
+	}
+	sortColumn, valid := parseTransactionSort(r.URL.Query().Get("sort"))
+	if !valid {
+		http.Error(w, "invalid sort", http.StatusBadRequest)
+		return
+	}
+	direction := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("direction")))
+	if direction == "" {
+		direction = "DESC"
+	}
+	if direction != "ASC" && direction != "DESC" {
+		http.Error(w, "invalid sort direction", http.StatusBadRequest)
+		return
+	}
+
+	where := ""
+	if len(conditions) > 0 {
+		where = " WHERE " + strings.Join(conditions, " AND ")
+	}
+	var total int
+	if err := database.Pool.QueryRow(r.Context(),
+		"SELECT COUNT(*) FROM transactions"+where, args...).Scan(&total); err != nil {
+		http.Error(w, "could not count transactions", http.StatusInternalServerError)
+		return
+	}
+
+	var counts struct {
+		Total    int `json:"total"`
+		Approved int `json:"approved"`
+		Flagged  int `json:"flagged"`
+		Blocked  int `json:"blocked"`
+	}
+	countWhere := ""
+	if len(baseConditions) > 0 {
+		countWhere = " WHERE " + strings.Join(baseConditions, " AND ")
+	}
+	if err := database.Pool.QueryRow(r.Context(),
+		`SELECT COUNT(*), COUNT(*) FILTER (WHERE status = 'APPROVED'),
+		 COUNT(*) FILTER (WHERE status = 'FLAGGED'), COUNT(*) FILTER (WHERE status = 'BLOCKED')
+		 FROM transactions`+countWhere, baseArgs...,
+	).Scan(&counts.Total, &counts.Approved, &counts.Flagged, &counts.Blocked); err != nil {
+		http.Error(w, "could not count transaction statuses", http.StatusInternalServerError)
+		return
 	}
 
 	query := "SELECT " + transactionColumns + " FROM transactions"
-	if len(conditions) > 0 {
-		query += " WHERE " + strings.Join(conditions, " AND ")
-	}
-	query += " ORDER BY created_at DESC, id DESC LIMIT 1000"
+	query += where
+	args = append(args, limit, offset)
+	query += fmt.Sprintf(" ORDER BY %s %s, id DESC LIMIT $%d OFFSET $%d", sortColumn, direction, len(args)-1, len(args))
 
 	rows, err := database.Pool.Query(r.Context(), query, args...)
 	if err != nil {
@@ -114,7 +172,61 @@ func HandleListTransactions(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not load transactions", http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, items)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":  items,
+		"total":  total,
+		"counts": counts,
+	})
+}
+
+func parseTransactionLimit(value string) (int, bool) {
+	if strings.TrimSpace(value) == "" {
+		return 100, true
+	}
+	limit, err := strconv.Atoi(value)
+	return limit, err == nil && limit >= 1 && limit <= 100
+}
+
+func parseTransactionOffset(value string) (int, bool) {
+	if strings.TrimSpace(value) == "" {
+		return 0, true
+	}
+	offset, err := strconv.Atoi(value)
+	return offset, err == nil && offset >= 0 && offset <= 10000000
+}
+
+func parseTransactionSort(value string) (string, bool) {
+	switch strings.TrimSpace(value) {
+	case "", "created_at":
+		return "created_at", true
+	case "amount":
+		return "amount", true
+	case "risk_score":
+		return "risk_score", true
+	default:
+		return "", false
+	}
+}
+
+func parseTransactionStatuses(value string) ([]string, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" || strings.EqualFold(value, "ALL") {
+		return nil, true
+	}
+	statuses := strings.Split(value, ",")
+	seen := make(map[string]struct{}, len(statuses))
+	for i, status := range statuses {
+		status = strings.ToUpper(strings.TrimSpace(status))
+		if status != "APPROVED" && status != "FLAGGED" && status != "BLOCKED" {
+			return nil, false
+		}
+		if _, exists := seen[status]; exists {
+			return nil, false
+		}
+		seen[status] = struct{}{}
+		statuses[i] = status
+	}
+	return statuses, true
 }
 
 func HandleGetTransaction(w http.ResponseWriter, r *http.Request) {
@@ -180,6 +292,24 @@ type riskRule struct {
 }
 
 func assessTransaction(r *http.Request, input createTransactionRequest) (int, string, []string, error) {
+	var entityType, reason string
+	err := database.Pool.QueryRow(r.Context(), `
+		SELECT entity_type, reason
+		FROM blacklist
+		WHERE (entity_type = 'CARD' AND entity_value = $1)
+		   OR (entity_type = 'MERCHANT' AND LOWER(entity_value) = LOWER($2))
+		   OR (entity_type = 'IP_ADDRESS' AND entity_value = $3)
+		LIMIT 1`, input.CardLast4, input.Merchant, input.IPAddress).Scan(&entityType, &reason)
+	if err != nil && err != pgx.ErrNoRows {
+		return 0, "", nil, err
+	}
+	if err == nil {
+		if strings.TrimSpace(reason) == "" {
+			reason = "No reason provided"
+		}
+		return 100, "BLOCKED", []string{"Blacklisted " + entityType + ": " + reason}, nil
+	}
+
 	rows, err := database.Pool.Query(r.Context(),
 		`SELECT id, name, description, condition_type, threshold, match_value, score, enabled
 		 FROM risk_rules WHERE enabled = TRUE ORDER BY id`)
@@ -220,6 +350,30 @@ func assessTransaction(r *http.Request, input createTransactionRequest) (int, st
 	}
 	if err := rows.Err(); err != nil {
 		return 0, "", nil, err
+	}
+
+	var cardVelocity int
+	if err := database.Pool.QueryRow(r.Context(), `
+		SELECT COUNT(*) FROM transactions
+		WHERE card_last4 = $1 AND created_at >= NOW() - INTERVAL '10 minutes'`, input.CardLast4).Scan(&cardVelocity); err != nil {
+		return 0, "", nil, err
+	}
+	if cardVelocity >= 2 {
+		score += 50
+		factors = append(factors, "High card velocity (3+ transactions in 10 mins)")
+	}
+
+	var recentLocation string
+	err = database.Pool.QueryRow(r.Context(), `
+		SELECT location FROM transactions
+		WHERE card_last4 = $1 AND created_at >= NOW() - INTERVAL '30 minutes'
+		ORDER BY created_at DESC LIMIT 1`, input.CardLast4).Scan(&recentLocation)
+	if err != nil && err != pgx.ErrNoRows {
+		return 0, "", nil, err
+	}
+	if err == nil && strings.TrimSpace(recentLocation) != "" && !strings.EqualFold(strings.TrimSpace(recentLocation), strings.TrimSpace(input.Location)) {
+		score += 55
+		factors = append(factors, "Impossible travel detected (rapid location change)")
 	}
 
 	if len(factors) == 0 && score == 0 {
@@ -292,7 +446,28 @@ func HandleCreateTransaction(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not save transaction", http.StatusInternalServerError)
 		return
 	}
+	if status == "BLOCKED" {
+		go sendBlockedAlertEmail(tx)
+	}
 	writeJSON(w, http.StatusCreated, tx)
+}
+
+func sendBlockedAlertEmail(tx transaction) {
+	from := os.Getenv("SMTP_EMAIL")
+	password := os.Getenv("SMTP_PASSWORD")
+	if from == "" || password == "" {
+		return
+	}
+
+	smtpHost := "smtp.gmail.com"
+	smtpPort := "587"
+	auth := smtp.PlainAuth("", from, password, smtpHost)
+	body := fmt.Sprintf("FinGuard blocked transaction %s (merchant: %s, amount: %.2f %s, risk score: %d).\r\nRisk factors: %v",
+		tx.Reference, tx.Merchant, tx.Amount, tx.Currency, tx.RiskScore, tx.RiskFactors)
+	message := []byte("From: " + from + "\r\nTo: " + from + "\r\nSubject: FinGuard - Blocked Transaction Alert\r\n\r\n" + body)
+	if err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, []string{from}, message); err != nil {
+		fmt.Printf("could not send blocked transaction alert: %v\n", err)
+	}
 }
 
 type reviewTransactionRequest struct {

@@ -1,4 +1,5 @@
 ﻿.idea/
+.env
 backend/.env
 frontend/.env.local
 node_modules/

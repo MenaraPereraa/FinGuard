@@ -9,7 +9,7 @@ import { showToast } from "nextjs-toast-notify";
 
 export default function SignInPage() {
   const router = useRouter();
-  const { status } = useSession();
+  const { data: session, status } = useSession();
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -22,9 +22,9 @@ export default function SignInPage() {
   // Redirect authenticated users to the home page
   useEffect(() => {
     if (status === "authenticated") {
-      router.push("/");
+      router.replace(session?.user?.role === "ADMIN" ? "/admin" : session?.user?.role === "ANALYST" ? "/dashboard" : "/auth/signin");
     }
-  }, [status, router]);
+  }, [status, session?.user?.role, router]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value, type, checked } = e.target;
@@ -70,14 +70,10 @@ export default function SignInPage() {
         console.log("Session:", session);
 
         if (session?.user) {
-          const customUser = session.user as any;
-          if (customUser.id) {
-            localStorage.setItem("userId", customUser.id);
-            localStorage.setItem("isDarkMode", String(customUser.isDarkMode ?? false));
-            localStorage.setItem(
-              "preferredCurrency",
-              customUser.preferredCurrency ?? "LKR"
-            );
+          if (session.user.id) {
+            localStorage.setItem("userId", session.user.id);
+            localStorage.setItem("isDarkMode", "false");
+            localStorage.setItem("preferredCurrency", "LKR");
           }
         }
 
@@ -89,9 +85,9 @@ export default function SignInPage() {
           sound: true,
         });
 
-        router.push("/");
+        router.replace(session?.user?.role === "ADMIN" ? "/admin" : session?.user?.role === "ANALYST" ? "/dashboard" : "/auth/signin");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("SignIn Error:", err);
       const fallbackError = "An unexpected error occurred. Please try again.";
       setError(fallbackError);

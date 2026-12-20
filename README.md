@@ -1,213 +1,178 @@
 # FinGuard
 
-A personal finance management application built with **Next.js** (frontend) and **Go** (backend) that helps you track your income, expenses, transactions, and analytics. This project was created for learning full-stack development and is not intended for production use with real financial data.
+**FinGuard is a full-stack Real-Time Fraud Detection & Transaction Risk Monitoring System.** It evaluates incoming transactions against configurable fraud rules, surfaces suspicious activity in an analyst alert queue, and provides dashboards for operational and risk analysis.
 
-> **Note:** Account balances and transaction data are not encrypted as this is a learning project. While you can use this application locally or with a self-hosted PostgreSQL database for personal usage, please be aware of the security limitations. If you choose to use it with real financial information, do so at your own risk and consider implementing additional security measures.
+## Key features
 
-## Features
+- **Rule-based Risk Scoring Engine** — configurable amount, category, location, and IP rules assign risk scores and drive transaction outcomes.
+- **Analyst Alert Queue with Audit Logging** — review flagged transactions, record decisions and notes, and retain an audit trail of investigation actions.
+- **Role-Based Access Control** — NextAuth.js sessions distinguish `ANALYST` and `ADMIN` users; admin-only views and Go endpoints enforce administrator access.
+- **Interactive Analytics** — dashboard KPIs, transaction trends, risk distribution, search, filters, and CSV export.
+- **Administration** — manage risk rules and registered users, including promotion and demotion between supported roles.
+- **Light and dark interface themes** across the application.
 
-- **Dashboard**: Overview of financial data with recent transactions and summary cards
-- **Transactions**: Manage and view your financial transactions
-- **Analytics**: View financial analytics and reports
-- **Profile & Settings**: Manage user information, change currency and theme preferences
-- **Authentication**: Sign up, sign in, forgot password, and reset password functionality
-- **Dark Mode**: Fully supported with toggle functionality
-- **Admin Panel**: Administrative interface for app management
+## Technology stack
 
-## Tech Stack
+| Layer | Technologies |
+| --- | --- |
+| Web UI | Next.js 16 (App Router), React 19, TypeScript |
+| Styling and charts | Tailwind CSS, Recharts, Lucide icons |
+| Authentication | NextAuth.js Credentials provider with JWT sessions |
+| API proxy | Next.js Route Handlers |
+| REST API and risk engine | Go `net/http` |
+| Database access | `pgx/v5` |
+| Data store and local infrastructure | PostgreSQL, Docker Compose |
 
-### Frontend
-- **Framework**: Next.js 16, React 19, TypeScript
-- **Styling**: Tailwind CSS v4
-- **Icons**: Heroicons, Lucide React, React Icons
-- **Authentication**: NextAuth.js v4
-- **Notifications**: nextjs-toast-notify
-- **Loading States**: react-loading-skeleton
+## System architecture
 
-### Backend
-- **Language**: Go
-- **Database Driver**: pgx v5 (PostgreSQL)
-- **Environment Config**: godotenv
-- **Password Hashing**: golang.org/x/crypto
+```mermaid
+flowchart LR
+    Browser[Analyst or Admin] --> UI[Next.js UI]
+    UI --> Proxy[Next.js API Proxy]
+    Proxy --> API[Go REST API and Risk Engine]
+    API --> DB[(PostgreSQL)]
+    DB --> API
+    API --> Proxy
+    Proxy --> UI
+```
 
-### Infrastructure
-- **Database**: PostgreSQL 17 (via Docker)
-- **Containerization**: Docker & Docker Compose
+The browser uses same-origin Next.js API routes. The server-side proxy forwards requests to Go, while the Go admin middleware verifies the configured server-to-server key and checks the caller's current database role. Keep `ADMIN_API_KEY` server-side; never expose it through a `NEXT_PUBLIC_*` variable.
 
-## Getting Started
+## Local setup
 
 ### Prerequisites
 
-- Node.js (v18+)
-- npm or yarn
-- Go (v1.21+)
-- Docker & Docker Compose (for PostgreSQL)
+- Node.js 20.9 or later and npm
+- Go version supported by `backend/go.mod`
+- Docker Engine with Docker Compose, or a PostgreSQL server
 
-### Installation
+### 1. Start PostgreSQL
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/your-username/finguard.git
-   cd finguard
-   ```
+Create a root `.env` file and set a local database password:
 
-2. Start the PostgreSQL database with Docker:
-   ```bash
-   docker-compose up -d
-   ```
-
-### Backend Setup
-
-1. Navigate to the backend directory:
-   ```bash
-   cd backend
-   ```
-
-2. Create a `.env` file in the `backend/` directory:
-   ```
-   DB_URL=postgres://postgres:your_password@localhost:5432/finguard
-   NEXTAUTH_SECRET=your_nextauth_secret
-   NEXTAUTH_URL=http://localhost:3000
-   ```
-
-3. Install Go dependencies:
-   ```bash
-   go mod tidy
-   ```
-
-4. Run the backend server:
-   ```bash
-   go run cmd/main.go
-   ```
-
-### Frontend Setup
-
-1. Navigate to the frontend directory:
-   ```bash
-   cd frontend
-   ```
-
-2. Install dependencies:
-   ```bash
-   npm install
-   # or
-   yarn
-   ```
-
-3. Create a `.env.local` file in the `frontend/` directory:
-   ```
-   NEXTAUTH_SECRET=your_nextauth_secret
-   NEXTAUTH_URL=http://localhost:3000
-   ```
-
-4. Run the development server:
-   ```bash
-   npm run dev
-   # or
-   yarn dev
-   ```
-
-5. Open [http://localhost:3000](http://localhost:3000) in your browser to see the application.
-
-### Setting up PostgreSQL with Docker
-
-The project includes a `docker-compose.yml` for easy local database setup:
-
-```yaml
-services:
-  postgres:
-    image: postgres:17
-    container_name: finguard_postgres
-    ports:
-      - "5432:5432"
+```dotenv
+POSTGRES_PASSWORD=replace-with-a-strong-local-password
 ```
 
-Run the following to start/stop:
+Then start PostgreSQL from the repository root:
+
 ```bash
-# Start
-docker-compose up -d
-
-# Stop
-docker-compose down
+docker compose up -d
 ```
 
-## Project Structure
+The database is available at `localhost:5432` as user `postgres`, database `finguard`. The Go API creates and updates the schema when it starts.
 
-```
-finguard/
-├── backend/                    # Go backend API
-│   ├── cmd/
-│   │   └── main.go             # Application entry point
-│   ├── internal/
-│   │   ├── database/           # DB connection and migrations
-│   │   ├── handlers/           # HTTP request handlers
-│   │   │   ├── auth.go         # Authentication handlers
-│   │   │   └── profile.go      # Profile handlers
-│   │   └── models/             # Data models
-│   │       └── models.go
-│   ├── go.mod
-│   ├── go.sum
-│   └── .env                    # Backend environment variables
-│
-├── frontend/                   # Next.js frontend
-│   ├── src/
-│   │   ├── app/                # Next.js App Router
-│   │   │   ├── (dashboard)/    # Dashboard layout group
-│   │   │   │   ├── dashboard/  # Dashboard page
-│   │   │   │   ├── transactions/ # Transactions page
-│   │   │   │   ├── analytics/  # Analytics page
-│   │   │   │   └── profile/    # User profile & settings
-│   │   │   ├── admin/          # Admin panel pages
-│   │   │   ├── api/            # Next.js API routes
-│   │   │   │   └── auth/       # NextAuth.js endpoints
-│   │   │   ├── auth/           # Authentication pages
-│   │   │   │   ├── signin/
-│   │   │   │   ├── signup/
-│   │   │   │   ├── forgot-password/
-│   │   │   │   └── reset-password/
-│   │   │   ├── layout.tsx      # Root layout
-│   │   │   ├── page.tsx        # Home/redirect page
-│   │   │   └── providers.tsx   # Context providers
-│   │   ├── components/         # Reusable UI components
-│   │   │   ├── Button.tsx
-│   │   │   ├── Card.tsx
-│   │   │   ├── Input.tsx
-│   │   │   └── Navigation.tsx
-│   │   ├── hooks/              # Custom React hooks
-│   │   ├── lib/                # Utility libraries
-│   │   └── types/              # TypeScript interfaces and types
-│   ├── public/                 # Static assets
-│   ├── package.json
-│   ├── tsconfig.json
-│   └── .env.local              # Frontend environment variables
-│
-└── docker-compose.yml          # PostgreSQL Docker setup
+### 2. Configure and run the Go API
+
+Create `backend/.env`:
+
+```dotenv
+DB_URL=postgres://postgres:replace-with-a-strong-local-password@localhost:5432/finguard?sslmode=disable
+ADMIN_API_KEY=replace-with-a-long-random-secret
+SMTP_EMAIL=
+SMTP_PASSWORD=
 ```
 
-## Customization
+Generate a secret for `ADMIN_API_KEY`, then configure the **same value** in the frontend environment:
 
-- **Theme**: Toggle between light and dark mode from the profile settings
-- **Currency**: Currency preferences can be changed in the user profile settings
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
 
-## Deployment
+Start the API in its own terminal:
 
-### Frontend — Vercel
-
-1. Push your code to a Git repository
-2. Import the project in [Vercel](https://vercel.com/)
-3. Set the root directory to `frontend`
-4. Add the required environment variables
-5. Deploy
-
-### Backend — Any Go-compatible host
-
-Build the binary and deploy to your preferred platform (Render, Railway, Fly.io, etc.):
 ```bash
 cd backend
-go build -o finguard ./cmd/main.go
-./finguard
+go mod download
+go run ./cmd/server
 ```
+
+The API listens on `http://localhost:8080`.
+
+### 3. Configure and run the web application
+
+Create `frontend/.env.local`:
+
+```dotenv
+NEXTAUTH_URL=http://localhost:3000
+NEXTAUTH_SECRET=replace-with-a-separate-long-random-secret
+BACKEND_URL=http://localhost:8080
+ADMIN_API_KEY=the-same-secret-configured-for-the-backend
+```
+
+Use an independent value for `NEXTAUTH_SECRET`. Install dependencies and run the frontend in another terminal:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+### 4. Create an administrator
+
+Public registration creates an `ANALYST` account. Sign up through the application, then promote the intended first administrator using a trusted database session:
+
+```sql
+UPDATE users
+SET role = 'ADMIN', updated_at = NOW()
+WHERE email = 'admin@example.com';
+```
+
+Sign out and back in to refresh the account's role in its session. Do not expose database access or the admin key to browser clients.
+
+### Useful commands
+
+| Directory | Command | Purpose |
+| --- | --- | --- |
+| `frontend` | `npm run dev` | Start the development server |
+| `frontend` | `npm run build` | Create the production build |
+| `frontend` | `npm run start` | Serve the production build |
+| `frontend` | `npm run lint` | Run ESLint |
+| `backend` | `go test ./...` | Run Go tests |
+| `backend` | `go vet ./...` | Run Go static analysis |
+| `backend` | `go build ./cmd/server` | Build the Go API |
+
+## REST API
+
+The Go REST API listens on port `8080`. All listed endpoints are proxied by the Next.js app where required. Administrator endpoints require an authenticated admin session through the frontend proxy and independent Go-side admin-key and database-role checks.
+
+| Area | Method | Endpoint | Purpose |
+| --- | --- | --- | --- |
+| Auth | `POST` | `/api/signup` | Register an analyst account |
+| Auth | `POST` | `/api/login` | Authenticate credentials |
+| Auth | `POST` | `/api/forgot-password` | Request a password reset |
+| Auth | `POST` | `/api/reset-password` | Set a password using a reset token |
+| Auth | `GET` | `/api/profile` | Read the current profile |
+| Auth | `PUT` | `/api/profile/edit` | Update profile details |
+| Transactions | `GET` | `/api/transactions` | List and filter transactions |
+| Transactions | `POST` | `/api/transactions` | Submit a transaction for risk evaluation |
+| Transactions | `GET` | `/api/transactions/{id}` | Read transaction details and review history |
+| Transactions | `PUT` | `/api/transactions/{id}/review` | Review a transaction and append an audit entry |
+| Alerts | `GET` | `/api/alerts` | List flagged and blocked transactions |
+| Analytics | `GET` | `/api/analytics` | Retrieve transaction KPIs and risk analytics |
+| Admin | `GET` | `/api/admin/rules` | List risk rules ordered by ID |
+| Admin | `POST` | `/api/admin/rules` | Create a risk rule |
+| Admin | `PUT` | `/api/admin/rules/{id}` | Update a rule's threshold, score, or enabled state |
+| Admin | `DELETE` | `/api/admin/rules/{id}` | Delete a risk rule |
+| Admin | `GET` | `/api/admin/users` | List registered users without password hashes |
+| Admin | `POST` | `/api/admin/users` | Create a user |
+| Admin | `PUT` | `/api/admin/users/{id}` | Update user details |
+| Admin | `PUT` | `/api/admin/users/{id}/role` | Promote or demote a user |
+| Admin | `DELETE` | `/api/admin/users/{id}` | Delete a user |
+| Admin | `GET` | `/api/admin/audit-log` | Read recent transaction audit entries |
+
+Transaction listing accepts `status`, `range`, `search`, `limit`, `offset`, `sort`, and `direction` query parameters. Responses include matching items, totals, and status counts for paginated views.
+
+## Security and operations
+
+- Keep environment files out of version control and use unique, high-entropy values for `NEXTAUTH_SECRET` and `ADMIN_API_KEY`.
+- Public sign-up cannot assign administrator privileges. Protect the initial role promotion through trusted database access.
+- Use HTTPS, managed secret storage, least-privilege database credentials, encrypted backups, monitoring, and tested restore procedures in deployed environments.
+- Restrict direct network access to the Go service and configure trusted origins, TLS termination, SMTP, log retention, and operational alerting for your deployment.
+- The Compose configuration is intended for local development; review network exposure, database settings, CORS origins, and service URLs for your deployment.
 
 ## License
 
-[Custom License](LICENSE) - Personal use only. Commercial use and distribution are not permitted.
+See [LICENSE](LICENSE). The license restricts commercial use and distribution.

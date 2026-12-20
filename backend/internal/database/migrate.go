@@ -116,6 +116,8 @@ func RunMigrations(ctx context.Context) error {
 		ALTER TABLE risk_rules ADD COLUMN IF NOT EXISTS match_value TEXT NOT NULL DEFAULT '';
 		ALTER TABLE risk_rules ADD COLUMN IF NOT EXISTS score INT NOT NULL DEFAULT 0;
 		ALTER TABLE risk_rules ADD COLUMN IF NOT EXISTS enabled BOOLEAN NOT NULL DEFAULT TRUE;
+		ALTER TABLE risk_rules ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+		ALTER TABLE risk_rules ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 		DO $$
 		BEGIN
@@ -128,6 +130,16 @@ func RunMigrations(ctx context.Context) error {
 					('High-risk location', 'Transaction initiated from Moscow, RU', 'LOCATION', 0, 'Moscow, RU', 40, TRUE);
 			END IF;
 		END $$;
+
+		CREATE TABLE IF NOT EXISTS blacklist (
+			id SERIAL PRIMARY KEY,
+			entity_type TEXT NOT NULL CHECK (entity_type IN ('CARD', 'MERCHANT', 'IP_ADDRESS')),
+			entity_value TEXT NOT NULL,
+			reason TEXT NOT NULL DEFAULT '',
+			added_by TEXT NOT NULL DEFAULT 'admin',
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			UNIQUE (entity_type, entity_value)
+		);
 
 		CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON transactions(created_at DESC);
 		CREATE INDEX IF NOT EXISTS idx_transactions_status_created_at ON transactions(status, created_at DESC);

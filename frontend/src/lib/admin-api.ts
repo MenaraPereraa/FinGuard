@@ -12,12 +12,20 @@ export async function proxyAdminRequest(path: string, request: NextRequest, meth
   if (session.user.role !== "ADMIN") {
     return NextResponse.json({ error: "Administrator access required" }, { status: 403 });
   }
+  const adminAPIKey = process.env.ADMIN_API_KEY;
+  if (!adminAPIKey) {
+    return NextResponse.json({ error: "Administrator API is not configured" }, { status: 503 });
+  }
 
   try {
     const body = method === "POST" || method === "PUT" ? await request.text() : undefined;
     const response = await fetch(`${BACKEND}/api/admin/${path}`, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers: {
+        "X-Admin-API-Key": adminAPIKey,
+        "X-Admin-User-ID": session.user.id,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
       body,
       cache: "no-store",
     });

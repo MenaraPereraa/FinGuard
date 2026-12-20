@@ -17,11 +17,10 @@ import (
 )
 
 type signupRequest struct {
-	FirstName string      `json:"first_name"`
-	LastName  string      `json:"last_name"`
-	Email     string      `json:"email"`
-	Password  string      `json:"password"`
-	Role      models.Role `json:"role"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+	Email     string `json:"email"`
+	Password  string `json:"password"`
 }
 
 type loginRequest struct {
@@ -82,7 +81,7 @@ func HandleSignup(w http.ResponseWriter, r *http.Request) {
 		`INSERT INTO users (first_name, last_name, email, password_hash, role)
 		 VALUES ($1, $2, $3, $4, $5)
 		 RETURNING id, COALESCE(first_name, ''), COALESCE(last_name, ''), email, role, created_at, updated_at`,
-		req.FirstName, req.LastName, req.Email, string(hash), req.Role,
+		req.FirstName, req.LastName, req.Email, string(hash), models.RoleAnalyst,
 	).Scan(&user.ID, &user.FirstName, &user.LastName, &user.Email, &user.Role, &user.CreatedAt, &user.UpdatedAt)
 
 	if err != nil {

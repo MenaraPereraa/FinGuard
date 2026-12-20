@@ -43,7 +43,9 @@ export const authOptions: NextAuthOptions = {
           id: String(user.id),
           email: user.email,
           name: `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim(),
-          role: user.role,
+          first_name: String(user.first_name ?? ""),
+          last_name: String(user.last_name ?? ""),
+          role: String(user.role).toUpperCase() === "ADMIN" ? "ADMIN" : "ANALYST",
         };
       },
     }),
@@ -60,18 +62,36 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.id = user.id;
         token.role = user.role;
-        token.name = user.name;
+        token.name = user.name ?? "";
+        token.first_name = user.first_name;
+        token.last_name = user.last_name;
+      } else {
+        const legacyUser = (token as unknown as { user?: { id?: string; role?: string; name?: string; first_name?: string; last_name?: string } }).user;
+        if (!token.first_name && legacyUser?.first_name) token.first_name = legacyUser.first_name;
+        if (!token.last_name && legacyUser?.last_name) token.last_name = legacyUser.last_name;
+        if (!token.role && legacyUser?.role) {
+          token.role = String(legacyUser.role).toUpperCase() === "ADMIN" ? "ADMIN" : "ANALYST";
+        }
+        if (!token.id && legacyUser?.id) token.id = legacyUser.id;
+        if (!token.name && legacyUser?.name) token.name = legacyUser.name;
       }
       if (trigger === "update" && session?.user?.name) {
         token.name = session.user.name;
+        const [firstName, ...rest] = String(session.user.name).trim().split(/\s+/);
+        token.first_name = firstName ?? "";
+        token.last_name = rest.join(" ");
       }
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
-        session.user.id = token.id;
-        session.user.role = token.role;
-        session.user.name = token.name;
+        const legacyUser = (token as unknown as { user?: { id?: string; role?: string; name?: string; first_name?: string; last_name?: string } }).user;
+        session.user.id = token.id ?? legacyUser?.id;
+        session.user.role = token.role ?? (String(legacyUser?.role).toUpperCase() === "ADMIN" ? "ADMIN" : "ANALYST");
+        session.user.name = token.name ?? legacyUser?.name ?? `${token.first_name ?? ""} ${token.last_name ?? ""}`.trim();
+        session.user.first_name = token.first_name ?? legacyUser?.first_name;
+        session.user.last_name = token.last_name ?? legacyUser?.last_name;
+        if (!session.user.name && session.user.email) session.user.name = session.user.email.split("@")[0];
       }
       return session;
     },

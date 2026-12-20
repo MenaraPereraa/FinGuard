@@ -58,6 +58,7 @@ func main() {
 	mux.HandleFunc("POST /api/reset-password", handlers.HandleResetPassword)
 	mux.HandleFunc("GET /api/profile", handlers.HandleGetProfile)
 	mux.HandleFunc("PUT /api/profile/edit", handlers.HandleEditProfile)
+	mux.HandleFunc("PUT /api/profile/password", handlers.HandleChangePassword)
 
 	// Transaction, alert, and analytics routes
 	mux.HandleFunc("GET /api/transactions", handlers.HandleListTransactions)
@@ -68,19 +69,27 @@ func main() {
 	mux.HandleFunc("GET /api/analytics", handlers.HandleAnalytics)
 
 	// Administrator APIs
-	mux.HandleFunc("GET /api/admin/users", handlers.HandleListAdminUsers)
-	mux.HandleFunc("POST /api/admin/users", handlers.HandleCreateAdminUser)
-	mux.HandleFunc("PUT /api/admin/users/{id}", handlers.HandleUpdateAdminUser)
-	mux.HandleFunc("DELETE /api/admin/users/{id}", handlers.HandleDeleteAdminUser)
-	mux.HandleFunc("GET /api/admin/rules", handlers.HandleListRiskRules)
-	mux.HandleFunc("POST /api/admin/rules", handlers.HandleCreateRiskRule)
-	mux.HandleFunc("PUT /api/admin/rules/{id}", handlers.HandleUpdateRiskRule)
-	mux.HandleFunc("DELETE /api/admin/rules/{id}", handlers.HandleDeleteRiskRule)
-	mux.HandleFunc("GET /api/admin/risk-rules", handlers.HandleListRiskRules)
-	mux.HandleFunc("POST /api/admin/risk-rules", handlers.HandleCreateRiskRule)
-	mux.HandleFunc("PUT /api/admin/risk-rules/{id}", handlers.HandleUpdateRiskRule)
-	mux.HandleFunc("DELETE /api/admin/risk-rules/{id}", handlers.HandleDeleteRiskRule)
-	mux.HandleFunc("GET /api/admin/audit-log", handlers.HandleListAuditLog)
+	adminHandler := func(handler http.HandlerFunc) http.Handler {
+		return handlers.RequireAdminAPIKey(handler)
+	}
+	mux.Handle("GET /api/admin/users", adminHandler(handlers.HandleListAdminUsers))
+	mux.Handle("POST /api/admin/users", adminHandler(handlers.HandleCreateAdminUser))
+	mux.Handle("PUT /api/admin/users/{id}", adminHandler(handlers.HandleUpdateAdminUser))
+	mux.Handle("PUT /api/admin/users/{id}/role", adminHandler(handlers.HandleUpdateAdminUserRole))
+	mux.Handle("DELETE /api/admin/users/{id}", adminHandler(handlers.HandleDeleteAdminUser))
+	mux.Handle("GET /api/admin/rules", adminHandler(handlers.HandleListRiskRules))
+	mux.Handle("POST /api/admin/rules", adminHandler(handlers.HandleCreateRiskRule))
+	mux.Handle("PUT /api/admin/rules/{id}", adminHandler(handlers.HandleUpdateRiskRule))
+	mux.Handle("DELETE /api/admin/rules/{id}", adminHandler(handlers.HandleDeleteRiskRule))
+	mux.Handle("GET /api/admin/risk-rules", adminHandler(handlers.HandleListRiskRules))
+	mux.Handle("POST /api/admin/risk-rules", adminHandler(handlers.HandleCreateRiskRule))
+	mux.Handle("PUT /api/admin/risk-rules/{id}", adminHandler(handlers.HandleUpdateRiskRule))
+	mux.Handle("DELETE /api/admin/risk-rules/{id}", adminHandler(handlers.HandleDeleteRiskRule))
+	mux.Handle("GET /api/admin/audit-log", adminHandler(handlers.HandleListAuditLog))
+	mux.Handle("GET /api/admin/audit-logs", adminHandler(handlers.HandleListAuditLogs))
+	mux.Handle("GET /api/admin/blacklist", adminHandler(handlers.HandleListBlacklist))
+	mux.Handle("POST /api/admin/blacklist", adminHandler(handlers.HandleCreateBlacklist))
+	mux.Handle("DELETE /api/admin/blacklist/{id}", adminHandler(handlers.HandleDeleteBlacklist))
 
 	// Wrap router with CORS middleware
 	handlerWithCORS := enableCORS(mux)

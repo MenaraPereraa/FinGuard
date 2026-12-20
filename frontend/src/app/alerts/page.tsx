@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { Moon, Sun, User as UserIcon, LogOut, CheckCircle, XCircle, X } from "lucide-react";
 import Navigation from "@/components/Navigation";
+import { useTheme } from "@/context/ThemeContext";
+import { getInitials } from "@/lib/user";
 import { showToast } from "nextjs-toast-notify";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -26,14 +28,20 @@ interface Alert {
   review_note: string | null;
 }
 
-interface Resolved {
+interface ResolvedTransaction {
   id: number;
   reference: string;
   merchant: string;
   amount: number;
-  action: string;
-  note: string;
-  time: string;
+  currency: string;
+  status: "APPROVED" | "BLOCKED";
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+}
+
+interface TransactionListResponse {
+  items: ResolvedTransaction[];
 }
 
 // ─── Risk bar ─────────────────────────────────────────────────────────────────
@@ -45,7 +53,7 @@ function RiskBar({ score }: { score: number }) {
       <div className="flex-1 h-1.5 rounded-full bg-gray-200 overflow-hidden">
         <div className={`h-full rounded-full ${bg}`} style={{ width: `${score}%` }} />
       </div>
-      <span className={`text-xs font-bold tabular-nums w-6 text-right ${text}`}>{score}</span>
+      <span className={`text-sm font-bold tabular-nums w-6 text-right ${text}`}>{score}</span>
     </div>
   );
 }
@@ -58,24 +66,32 @@ function fmt(iso: string) {
 export default function AlertsPage() {
   const router = useRouter();
   const { data: session, status } = useSession();
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const { isDarkMode, setIsDarkMode } = useTheme();
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Alert | null>(null);
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [resolved, setResolved] = useState<Resolved[]>([]);
+  const [resolved, setResolved] = useState<ResolvedTransaction[]>([]);
   const [tab, setTab] = useState<"pending" | "resolved">("pending");
+  const [resolvedPage, setResolvedPage] = useState(1);
+  const ITEMS_PER_PAGE = 8;
   const [profileOpen, setProfileOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const role = (session?.user?.role || "ANALYST") as "ANALYST" | "ADMIN";
   const fullName = session?.user?.name || "Analyst";
   const email = session?.user?.email || "";
-  const parts = fullName.trim().split(" ");
-  const initials = ((parts[0]?.charAt(0) || "") + (parts[1]?.charAt(0) || "")).toUpperCase() || "A";
+  const initials = getInitials(session?.user?.first_name, session?.user?.last_name, session?.user?.name, session?.user?.email);
 
-  useEffect(() => { if (status === "unauthenticated") router.replace("/auth/signin"); }, [router, status]);
+  useEffect(() => {
+    if (status === "loading") return;
+    if (status === "unauthenticated") {
+      router.replace("/auth/signin");
+      return;
+    }
+    if (session?.user?.role === "ADMIN") router.replace("/admin");
+  }, [router, session?.user?.role, status]);
   useEffect(() => {
     const h = (e: MouseEvent) => { if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) setProfileOpen(false); };
     document.addEventListener("mousedown", h);
@@ -97,11 +113,30 @@ export default function AlertsPage() {
     finally { setLoading(false); }
   }, []);
 
+  const loadResolved = useCallback(async () => {
+    try {
+      const res = await fetch("/api/transactions?status=ALL&range=90d", { cache: "no-store" });
+      if (!res.ok) throw new Error(`Resolved transaction request failed (${res.status})`);
+      const data: unknown = await res.json();
+      const items = typeof data === "object" && data !== null && "items" in data
+        ? (data as TransactionListResponse).items
+        : [];
+      const reviewed = Array.isArray(items)
+        ? items.filter((tx): tx is ResolvedTransaction & { reviewed_by: string; reviewed_at: string } => tx.reviewed_by !== null && tx.reviewed_at !== null)
+            .sort((a, b) => new Date(b.reviewed_at).getTime() - new Date(a.reviewed_at).getTime())
+        : [];
+      setResolved(reviewed);
+    } catch (e) {
+      console.error(e);
+      showToast.error("Failed to load resolved transactions.", { duration: 3000, position: "top-right" });
+    }
+  }, []);
+
   useEffect(() => {
-    if (status !== "authenticated") return;
-    const timer = window.setTimeout(() => { void loadAlerts(); }, 0);
+    if (status !== "authenticated" || session?.user?.role === "ADMIN") return;
+    const timer = window.setTimeout(() => { void Promise.all([loadAlerts(), loadResolved()]); }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadAlerts, status]);
+  }, [loadAlerts, loadResolved, session?.user?.role, status]);
 
   const handleReview = async (action: "APPROVED" | "BLOCKED") => {
     if (!selected) return;
@@ -117,8 +152,8 @@ export default function AlertsPage() {
         body: JSON.stringify({ action, note, reviewed_by: email || "analyst" }),
       });
       if (!res.ok) throw new Error();
-      setResolved(prev => [...prev, { id: selected.id, reference: selected.reference, merchant: selected.merchant, amount: selected.amount, action, note, time: new Date().toISOString() }]);
       setAlerts(prev => prev.filter(a => a.id !== selected.id));
+      await loadResolved();
       setSelected(null);
       setNote("");
       const msg = action === "APPROVED" ? "Transaction approved and cleared." : "Transaction blocked successfully.";
@@ -130,6 +165,9 @@ export default function AlertsPage() {
 
   const card = `rounded-2xl border shadow-sm ${isDarkMode ? "bg-[#1e293b] border-gray-800" : "bg-white border-gray-200"}`;
 
+  if (status === "loading" || status === "unauthenticated") return null;
+  if (session?.user?.role === "ADMIN") return null;
+
   return (
     <div className={`flex h-screen font-sans transition-colors duration-300 ${isDarkMode ? "bg-[#0b1120] text-gray-100" : "bg-[#F8FAFC] text-gray-900"}`}>
       <aside className="hidden md:flex"><Navigation role={role} isDarkMode={isDarkMode} /></aside>
@@ -138,9 +176,9 @@ export default function AlertsPage() {
         {/* Header */}
         <header className={`h-16 border-b flex items-center justify-between px-8 z-20 transition-colors ${isDarkMode ? "bg-[#0f172a] border-gray-800" : "bg-white border-gray-200"}`}>
           <div className="flex items-center gap-3">
-            <h1 className="text-sm font-semibold">Fraud Alerts Queue</h1>
+            <h1 className="text-base font-semibold">Fraud Alerts Queue</h1>
             {alerts.length > 0 && (
-              <span className="px-2.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-[10px] font-semibold">
+              <span className="px-2.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-base font-semibold">
                 {alerts.length} Pending
               </span>
             )}
@@ -150,17 +188,17 @@ export default function AlertsPage() {
               {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
             <div className="relative" ref={dropdownRef}>
-              <button onClick={() => setProfileOpen(o => !o)} className="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center font-semibold text-xs hover:bg-blue-700 transition">
+              <button onClick={() => setProfileOpen(o => !o)} className="w-9 h-9 rounded-full bg-blue-600 text-white text-sm font-bold tracking-wider flex items-center justify-center hover:bg-blue-700 transition">
                 {initials}
               </button>
               {profileOpen && (
                 <div className={`absolute right-0 mt-2 w-48 rounded-xl shadow-lg border py-1 z-50 ${isDarkMode ? "bg-[#1e293b] border-gray-700 text-gray-200" : "bg-white border-gray-100 text-gray-800"}`}>
-                  <div className={`px-4 py-2 border-b ${isDarkMode ? "border-gray-700" : "border-gray-100"}`}>
-                    <p className="text-xs font-semibold">{fullName}</p>
+                  <div className={`px-4 py-2.5border-b ${isDarkMode ? "border-gray-700" : "border-gray-100"}`}>
+                    <p className="text-base font-semibold">{fullName}</p>
                     <p className="text-[11px] text-gray-400 truncate">{email}</p>
                   </div>
-                  <Link href="/profile" onClick={() => setProfileOpen(false)} className={`flex items-center gap-2.5 px-4 py-2 text-sm transition ${isDarkMode ? "hover:bg-gray-800 text-gray-300" : "hover:bg-gray-50 text-gray-700"}`}><UserIcon className="w-4 h-4 text-blue-500" /> Profile</Link>
-                  <button onClick={() => signOut({ callbackUrl: "/auth/signin" })} className={`w-full flex items-center gap-2.5 px-4 py-2 text-sm text-red-500 transition ${isDarkMode ? "hover:bg-gray-800" : "hover:bg-gray-50"}`}><LogOut className="w-4 h-4" /> Logout</button>
+                  <Link href="/profile" onClick={() => setProfileOpen(false)} className={`flex items-center gap-2.5 px-4 py-2.5text-sm transition ${isDarkMode ? "hover:bg-gray-800 text-gray-300" : "hover:bg-gray-50 text-gray-700"}`}><UserIcon className="w-4 h-4 text-blue-500" /> Profile</Link>
+                  <button onClick={() => signOut({ callbackUrl: "/auth/signin" })} className={`w-full flex items-center gap-2.5 px-4 py-2.5text-sm text-red-500 transition ${isDarkMode ? "hover:bg-gray-800" : "hover:bg-gray-50"}`}><LogOut className="w-4 h-4" /> Logout</button>
                 </div>
               )}
             </div>
@@ -171,7 +209,7 @@ export default function AlertsPage() {
         <div className={`border-b px-8 flex gap-6 ${isDarkMode ? "bg-[#0f172a] border-gray-800" : "bg-white border-gray-200"}`}>
           {(["pending", "resolved"] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
-              className={`py-3 text-xs font-semibold border-b-2 capitalize transition-colors ${tab === t ? "border-blue-500 text-blue-500" : "border-transparent text-gray-400 hover:text-gray-600"}`}>
+              className={`py-4 text-sm font-semibold border-b-2 capitalize transition-colors ${tab === t ? "border-blue-500 text-blue-500" : "border-transparent text-gray-400 hover:text-gray-600"}`}>
               {t} {t === "pending" ? `(${alerts.length})` : `(${resolved.length})`}
             </button>
           ))}
@@ -187,7 +225,7 @@ export default function AlertsPage() {
                 ) : alerts.length === 0 ? (
                   <div className="py-16 text-center text-sm text-gray-400">
                     <p className="font-semibold">Queue is clear</p>
-                    <p className="text-xs mt-1">All alerts have been reviewed.</p>
+                    <p className="text-sm mt-1">All alerts have been reviewed.</p>
                   </div>
                 ) : alerts.map(alert => (
                   <div key={alert.id} onClick={() => { setSelected(alert); setNote(""); }}
@@ -200,13 +238,13 @@ export default function AlertsPage() {
                       <div className="flex-1 min-w-0">
                         <p className="text-[11px] font-bold text-blue-500 font-mono">{alert.reference}</p>
                         <p className={`text-sm font-semibold mt-0.5 truncate ${isDarkMode ? "text-gray-200" : "text-gray-800"}`}>{alert.merchant}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">{alert.category} · {alert.location}</p>
+                        <p className="text-sm text-gray-400 mt-0.5">{alert.category} · {alert.location}</p>
                       </div>
                       <div className="text-right flex-shrink-0">
-                        <p className={`text-xs font-bold tabular-nums ${isDarkMode ? "text-white" : "text-gray-900"}`}>
+                        <p className={`text-sm font-bold tabular-nums ${isDarkMode ? "text-white" : "text-gray-900"}`}>
                           {alert.currency} {alert.amount.toLocaleString()}
                         </p>
-                        <p className="text-[10px] text-gray-400 mt-0.5">{fmt(alert.created_at)}</p>
+                        <p className="text-sm text-gray-400 mt-0.5">{fmt(alert.created_at)}</p>
                       </div>
                     </div>
                     <div className="mt-2">
@@ -223,9 +261,9 @@ export default function AlertsPage() {
                 <div className="p-8 max-w-xl">
                   <div className="flex items-start justify-between mb-6">
                     <div>
-                      <p className={`text-xs font-medium ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}>Reviewing</p>
+                      <p className={`text-sm font-medium ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}>Reviewing</p>
                       <h2 className={`text-base font-bold mt-0.5 ${isDarkMode ? "text-white" : "text-gray-900"}`}>{selected.merchant}</h2>
-                      <p className="text-xs text-blue-500 font-mono font-bold">{selected.reference}</p>
+                      <p className="text-sm text-blue-500 font-mono font-bold">{selected.reference}</p>
                     </div>
                     <button onClick={() => { setSelected(null); setNote(""); }} className={`p-1.5 rounded-lg transition ${isDarkMode ? "hover:bg-gray-800" : "hover:bg-gray-200"}`}>
                       <X className="w-4 h-4" />
@@ -236,19 +274,19 @@ export default function AlertsPage() {
                   <div className={`${card} p-5 mb-5`}>
                     <div className="flex items-end justify-between">
                       <div>
-                        <p className="text-xs text-gray-400 mb-1">Transaction Amount</p>
+                        <p className="text-sm text-gray-400 mb-1">Transaction Amount</p>
                         <p className={`text-2xl font-black tabular-nums ${isDarkMode ? "text-white" : "text-gray-900"}`}>
                           {selected.currency} {selected.amount.toLocaleString()}
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs text-gray-400 mb-1">Risk Score</p>
+                        <p className="text-sm text-gray-400 mb-1">Risk Score</p>
                         <p className={`text-2xl font-black tabular-nums ${selected.risk_score >= 80 ? "text-red-600" : selected.risk_score >= 60 ? "text-orange-500" : "text-amber-500"}`}>
                           {selected.risk_score}<span className="text-sm font-medium text-gray-400">/100</span>
                         </p>
                       </div>
                     </div>
-                    <div className="mt-4 grid grid-cols-2 gap-2 text-xs text-gray-400">
+                    <div className="mt-4 grid grid-cols-2 gap-2 text-sm text-gray-400">
                       <p>Card: •••• {selected.card_last4}</p>
                       <p>IP: {selected.ip_address}</p>
                       <p>Location: {selected.location}</p>
@@ -259,10 +297,10 @@ export default function AlertsPage() {
                   {/* Risk Factors */}
                   {selected.risk_factors.length > 0 && (
                     <div className={`${card} p-5 mb-5`}>
-                      <p className={`text-xs font-semibold uppercase tracking-wider mb-3 ${isDarkMode ? "text-gray-500" : "text-gray-400"}`}>Risk Factors</p>
+                      <p className={`text-sm font-semibold uppercase tracking-wider mb-3 ${isDarkMode ? "text-gray-500" : "text-gray-400"}`}>Risk Factors</p>
                       <ul className="space-y-2">
                         {selected.risk_factors.map((rf, i) => (
-                          <li key={i} className={`px-3 py-2 rounded-lg border text-xs font-medium text-red-600 ${isDarkMode ? "bg-red-500/10 border-red-500/20" : "bg-red-50 border-red-100"}`}>
+                          <li key={i} className={`px-3 py-2 rounded-lg border text-sm font-medium text-red-600 ${isDarkMode ? "bg-red-500/10 border-red-500/20" : "bg-red-50 border-red-100"}`}>
                             {rf}
                           </li>
                         ))}
@@ -272,7 +310,7 @@ export default function AlertsPage() {
 
                   {/* Review Note */}
                   <div className={`${card} p-5 mb-5`}>
-                    <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${isDarkMode ? "text-gray-500" : "text-gray-400"}`}>
+                    <label className={`block text-sm font-semibold uppercase tracking-wider mb-2 ${isDarkMode ? "text-gray-500" : "text-gray-400"}`}>
                       Review Note <span className="text-red-500 normal-case tracking-normal font-medium">(required)</span>
                     </label>
                     <textarea
@@ -287,12 +325,12 @@ export default function AlertsPage() {
                   {/* Actions */}
                   <div className="grid grid-cols-2 gap-3">
                     <button onClick={() => handleReview("APPROVED")} disabled={submitting}
-                      className="py-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition">
+                      className="py-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition">
                       <CheckCircle className="w-4 h-4" />
                       {submitting ? "Saving…" : "Approve"}
                     </button>
                     <button onClick={() => handleReview("BLOCKED")} disabled={submitting}
-                      className="py-3 bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition">
+                      className="py-4 bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition">
                       <XCircle className="w-4 h-4" />
                       {submitting ? "Saving…" : "Block"}
                     </button>
@@ -301,7 +339,7 @@ export default function AlertsPage() {
               ) : (
                 <div className="flex flex-col items-center justify-center h-full text-center px-12 text-gray-400">
                   <p className={`text-sm font-semibold ${isDarkMode ? "text-gray-500" : "text-gray-400"}`}>Select an alert to review</p>
-                  <p className="text-xs mt-1.5 max-w-xs">Choose a flagged transaction from the queue on the left to inspect its risk details and take action.</p>
+                  <p className="text-sm mt-1.5 max-w-xs">Choose a flagged transaction from the queue on the left to inspect its risk details and take action.</p>
                 </div>
               )}
             </div>
@@ -311,34 +349,46 @@ export default function AlertsPage() {
           <main className="flex-1 overflow-y-auto p-8">
             <div className={`rounded-2xl border shadow-sm overflow-hidden ${isDarkMode ? "bg-[#1e293b] border-gray-800" : "bg-white border-gray-200"}`}>
               <div className={`px-6 py-4 border-b ${isDarkMode ? "border-gray-800" : "border-gray-100"}`}>
-                <h3 className={`text-sm font-semibold ${isDarkMode ? "text-white" : "text-gray-800"}`}>Resolved This Session</h3>
+                <h3 className={`text-sm font-semibold ${isDarkMode ? "text-white" : "text-gray-800"}`}>Resolved Alerts</h3>
               </div>
               {resolved.length === 0 ? (
-                <div className="py-16 text-center text-sm text-gray-400">No resolved alerts this session.</div>
+                <div className="py-16 text-center text-sm text-gray-400">No resolved alerts found.</div>
               ) : (
-                <table className="w-full text-xs">
-                  <thead className={`${isDarkMode ? "bg-[#0f172a] text-gray-400 border-gray-800" : "bg-gray-50 text-gray-400 border-gray-100"} border-b`}>
+                <>
+                <table className="w-full text-sm">
+                  <thead className={`${isDarkMode ? "bg-[#0f172a] text-gray-400 border-gray-800" : "bg-gray-50 text-gray-400 border-gray-100"} border-b text-xs`}>
                     <tr>
-                      {["Reference", "Merchant", "Amount", "Decision", "Time", "Note"].map(h => (
-                        <th key={h} className="px-5 py-3 text-left font-semibold uppercase tracking-wide">{h}</th>
+                      {["Reference", "Merchant", "Amount", "Decision", "Reviewer", "Resolved At", "Note"].map(h => (
+                        <th key={h} className="px-5 py-4 text-left font-semibold uppercase tracking-wide" text-xs>{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className={`divide-y ${isDarkMode ? "divide-gray-800" : "divide-gray-100"}`}>
-                    {resolved.map(r => (
+                    {resolved.slice((resolvedPage - 1) * ITEMS_PER_PAGE, resolvedPage * ITEMS_PER_PAGE).map(r => (
                       <tr key={r.id} className={isDarkMode ? "hover:bg-gray-800/30" : "hover:bg-gray-50"}>
-                        <td className="px-5 py-3.5 font-bold text-blue-500 font-mono">{r.reference}</td>
-                        <td className={`px-5 py-3.5 font-medium ${isDarkMode ? "text-gray-200" : "text-gray-800"}`}>{r.merchant}</td>
-                        <td className="px-5 py-3.5 tabular-nums font-semibold">${r.amount.toLocaleString()}</td>
-                        <td className="px-5 py-3.5">
-                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${r.action === "APPROVED" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{r.action}</span>
+                        <td className="px-5 py-4 font-bold text-blue-500 font-mono">{r.reference}</td>
+                        <td className={`px-5 py-4 font-medium ${isDarkMode ? "text-gray-200" : "text-gray-800"}`}>{r.merchant}</td>
+                        <td className="px-5 py-4 tabular-nums font-semibold">{r.currency} {r.amount.toLocaleString()}</td>
+                        <td className="px-5 py-4">
+                          <span className={`px-3 py-1 rounded-full text-xs font-semibold ${r.status === "APPROVED" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{r.status}</span>
                         </td>
-                        <td className="px-5 py-3.5 text-gray-400">{fmt(r.time)}</td>
-                        <td className={`px-5 py-3.5 max-w-xs truncate italic ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}>{r.note}</td>
+                        <td className="px-5 py-4 text-gray-400">{r.reviewed_by}</td>
+                        <td className="px-5 py-4 text-gray-400">{r.reviewed_at ? fmt(r.reviewed_at) : "—"}</td>
+                        <td className={`px-5 py-4 max-w-xs truncate italic ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}>{r.review_note || "—"}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                {resolved.length > ITEMS_PER_PAGE && (
+                  <div className={`flex items-center justify-between border-t px-5 py-4 text-sm ${isDarkMode ? "border-gray-800 text-gray-400" : "border-gray-100 text-gray-500"}`}>
+                    <span>Showing {(resolvedPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(resolvedPage * ITEMS_PER_PAGE, resolved.length)} of {resolved.length} • Page {resolvedPage} of {Math.ceil(resolved.length / ITEMS_PER_PAGE)}</span>
+                    <div className="flex gap-2">
+                      <button disabled={resolvedPage <= 1} onClick={() => setResolvedPage(p => p - 1)} className="rounded-lg border px-3 py-2.5 disabled:opacity-40">← Prev</button>
+                      <button disabled={resolvedPage >= Math.ceil(resolved.length / ITEMS_PER_PAGE)} onClick={() => setResolvedPage(p => p + 1)} className="rounded-lg border px-3 py-2.5 disabled:opacity-40">Next →</button>
+                    </div>
+                  </div>
+                )}
+                </>
               )}
             </div>
           </main>
